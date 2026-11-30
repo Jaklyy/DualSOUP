@@ -160,14 +160,8 @@ int SDLCALL Core_Init(void* pass)
             SDL_LockMutex(mailbox->CfgMutex);
             u32 newInput = Core_PollInputs(mailbox->Pad, (Core_Input*)mailbox->Mappings);
             SDL_UnlockMutex(mailbox->CfgMutex);
-            sys->InputMain = newInput & 0xFFFF;
-            sys->InputExtra = ((newInput >> 16) & 0xFFFF);
-            sys->InputExtra &= ~((u32)tc.Touched << 6);
 
-            sys->TSC.State.X = tc.X;
-            sys->TSC.State.Y = tc.Y;
-            sys->TSC.State.Touched = tc.Touched;
-            sys->LastPoll = sys->NewSync;
+            Console_UpdateInput(sys, newInput & 0xFFFF, (newInput >> 16) & 0xFFFF, tc.X, tc.Y, tc.Touched, sys->NewSync);
         }
 
         ret = Console_MainLoop(sys);

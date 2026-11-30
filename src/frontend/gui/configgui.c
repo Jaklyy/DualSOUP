@@ -12,7 +12,6 @@
 #include "frontend/soupparser/soupparser.h"
 #include "configgui.h"
 #include "maingui.h"
-#include "frontend/main.h"
 
 
 

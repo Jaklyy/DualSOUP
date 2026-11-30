@@ -272,7 +272,7 @@ void IO9_Read(Console* sys, const u32 addr, const timestamp now)
             Sched_AddEvent(sys, now, Evt_IO9); // resolves last due to scheduler priority
             return;
         }
-        else rdata = sys->InputMain;
+        else rdata = sys->InputMain | ((u32)sys->InputIRQ[1].Raw << 16);
         break;
 
     case 0x00'01'80: rdata = sys->IPCSyncDataTo9 | (sys->IPCSyncDataTo7 << 8) | (sys->IPCSyncIRQEnableTo9 << 14); break;
@@ -379,6 +379,10 @@ void IO9_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, co
     case 0x00'00'E0 ... 0x00'00'EC: MaskedWrite(sys->DMAFill[(addr & 0xF) / 4], wrdata, mask); break;
 
     case 0x00'01'00 ... 0x00'01'0C: Timer_IOWriteHandler(sys, now, addr, wrdata, mask, true); break;
+
+    case 0x00'01'30:
+        if (mask & 0xFFFF0000) Console_WriteInputIRQ(sys, wrdata>>16, mask>>16, now, true);
+        break;
 
     case 0x00'01'80: // ipcsync
         if (mask & 0xF00) sys->IPCSyncDataTo7 = (wrdata >> 8) & 0xF;
@@ -564,7 +568,7 @@ void IO7_Read(Console* sys, const u32 addr, const timestamp now)
             Sched_AddEvent(sys, now, Evt_IO7); // resolves last due to scheduler priority
             return;
         }
-        else rdata = sys->InputMain;
+        else rdata = sys->InputMain | ((u32)sys->InputIRQ[0].Raw << 16);
         break;
 
     case 0x00'01'34:
@@ -574,7 +578,7 @@ void IO7_Read(Console* sys, const u32 addr, const timestamp now)
             Sched_AddEvent(sys, now, Evt_IO7); // resolves last due to scheduler priority
             return;
         }
-        else rdata = (sys->RCR | ((u32)sys->InputExtra << 16));
+        else rdata = sys->RCR | ((u32)sys->InputExtra << 16);
         break;
 
     case 0x00'01'38: rdata = sys->RTC.CR.Raw; break;
@@ -639,6 +643,10 @@ void IO7_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, co
     case 0x00'00'B0 ... 0x00'00'DC: DMA7_IOWriteHandler(sys, now, &sys->DMA7[DMA7_NormalBase], addr, wrdata, mask); break;
 
     case 0x00'01'00 ... 0x00'01'0C: Timer_IOWriteHandler(sys, now, addr, wrdata, mask, false); break;
+
+    case 0x00'01'30:
+        if (mask & 0xFFFF0000) Console_WriteInputIRQ(sys, wrdata>>16, mask>>16, now, false);
+        break;
 
     case 0x00'01'34: MaskedWrite(sys->RCR, wrdata, mask & 0x83); break;
 

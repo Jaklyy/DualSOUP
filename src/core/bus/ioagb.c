@@ -35,7 +35,7 @@ void IOAGB_Read(Console* sys, const u32 addr, const timestamp now)
             Sched_AddEvent(sys, now, Evt_IO7); // resolves last due to scheduler priority
             return;
         }
-        else rdata = sys->InputMain;
+        else rdata = sys->InputMain | (sys->InputIRQ[0].Raw << 16);
         break;
 
     case 0x00'01'34: rdata = sys->RCR; break;
@@ -80,6 +80,10 @@ void IOAGB_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, 
     case 0x00'00'B0 ... 0x00'00'DC: DMA7_IOWriteHandler(sys, now, &sys->DMA7[DMA7_NormalBase], addr, wrdata, mask); break;
 
     case 0x00'01'00 ... 0x00'01'0C: Timer_IOWriteHandler(sys, now, addr, wrdata, mask, false); break;
+
+    case 0x00'01'30:
+        if (mask & 0xFFFF0000) Console_WriteInputIRQ(sys, wrdata>>16, mask>>16, now, false);
+        break;
 
     case 0x00'01'34: MaskedWrite(sys->RCR, wrdata, mask & 0x83); break;
 

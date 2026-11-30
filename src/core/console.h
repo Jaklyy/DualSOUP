@@ -728,6 +728,15 @@ typedef struct Console
 
     u16 InputMain;
     u16 InputExtra;
+    union {
+        u16 Raw;
+        struct {
+            u16 InputBitField : 10;
+            u16 : 4;
+            bool IRQEnable : 1;
+            bool IRQSel : 1; // 0: OR | 1 : AND
+        };
+    } InputIRQ[2];
 
 
     u64 dummy; // for debugging i guess
@@ -805,3 +814,6 @@ bool Console_CheckARM7Wake(Console* sys);
 void IRQ7_Update(Console* sys, const timestamp now);
 void IF7_Clear(Console* sys, u32 wrdata, const timestamp now);
 void IF7_Set(Console* sys, const IRQIDs id, const timestamp now);
+
+void Console_UpdateInput(Console* sys, const u16 newButtonsAGB, const u16 newButtonsNTR, const u16 tscX, const u16 tscY, const bool tscPress, const timestamp pollTs);
+void Console_WriteInputIRQ(Console* sys, const u16 newVal, const u16 mask, const timestamp now, const bool a9);

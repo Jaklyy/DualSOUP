@@ -686,6 +686,64 @@ void IF7_Set(Console* sys, const IRQIDs id, const timestamp now)
     Sched_AddEventIfEarlier(sys, now+DSClkSys(1, sys->AGB), Evt_UpdateIRQ7);
 }
 
+void Console_WriteInputIRQ(Console* sys, const u16 newVal, const u16 mask, const timestamp now, const bool a9)
+{
+    const u16 inputs = sys->InputMain;
+    const u16 oldInputMask = sys->InputIRQ[a9].InputBitField;
+
+    const bool oldIRQ = sys->InputIRQ[a9].IRQEnable
+        && (sys->InputIRQ[a9].IRQSel
+            ? ((inputs & oldInputMask) == oldInputMask)
+            : (inputs & oldInputMask));
+
+    MaskedWrite(sys->InputIRQ[a9].Raw, newVal, 0xC3FF & mask);
+
+    const u16 newInputMask = sys->InputIRQ[a9].InputBitField;
+
+    const bool newIRQ = sys->InputIRQ[a9].IRQEnable
+        && (sys->InputIRQ[a9].IRQSel
+            ? ((inputs & newInputMask) == newInputMask)
+            : (inputs & newInputMask));
+
+    if (!oldIRQ && newIRQ)
+        Sched_AddEvent(sys, now, a9 ? Evt_IRQ9_Keypad : Evt_IRQ7_Keypad);
+}
+
+void Console_UpdateInput(Console* sys, const u16 newButtonsAGB, const u16 newButtonsNTR, const u16 tscX, const u16 tscY, const bool tscPress, const timestamp pollTs)
+{
+    // handle key irq
+    for (int i = 0; i < 2; i++)
+    {
+        // TODO: at least on 3ds, keypad irq can wake the agb hardware from sleep mode regardless of irq settings in IE, IME, or the keypad irq enable bit itself.
+        // actual gba hw seems to require any(?) irq to be raised instead.
+        // nds/lite behavior is unconfirmed.
+        if (!sys->InputIRQ[i].IRQEnable) break;
+
+        const u16 mask = sys->InputIRQ[i].InputBitField;
+        u16 old = sys->InputMain & mask;
+        u16 new = newButtonsAGB & mask;
+        if (sys->InputIRQ[i].IRQSel) // AND
+        {
+            if ((old ^ new) // inputs changed
+             && (new == mask)) // new inputs match target
+                Sched_AddEvent(sys, pollTs, (i == 0) ? Evt_IRQ7_Keypad : Evt_IRQ9_Keypad);
+        }
+        else // OR
+        {
+            if ((!old && new)) // previous inputs did not raise irq; new does. // CHECKME: is this correct?
+                Sched_AddEvent(sys, pollTs, (i == 0) ? Evt_IRQ7_Keypad : Evt_IRQ9_Keypad);
+        }
+    }
+
+    sys->InputMain = newButtonsAGB;
+    sys->InputExtra = newButtonsNTR & ~((u16)tscPress<<6);
+
+    sys->TSC.State.X = tscX;
+    sys->TSC.State.Y = tscY;
+    sys->TSC.State.Touched = tscPress;
+    sys->LastPoll = sys->NewSync;
+}
+
 bool Console_TestIfPollingNeeded(Console* sys, timestamp now)
 {
     return (now - sys->LastPoll) > (NTRFrame_Cycles * (Sched_Clock / NTR_SysClock) / 4);
