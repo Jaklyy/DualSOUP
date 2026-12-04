@@ -207,6 +207,7 @@ void CoreThread_Reset(Console** sys, MailBox* mailbox, SDL_Thread** cthrd)
     {
         int waity;
         SDL_WaitThread(*cthrd, &waity);
+        *cthrd = NULL;
     }
     else *sys = (Console*)mailbox->Sys;
 }

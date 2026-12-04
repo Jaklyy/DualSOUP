@@ -319,7 +319,6 @@ Console* Console_Init(Console* sys, CoreCfg* cfg, void* aud)
         strcat(nvrampath, ConsoleWiFiNvram);
         if (!Console_ReadFile(nvram, nvrampath, nvramsize, "DS Firmware")) goto fail;
     }
-    cleanup++;
     Flash_Init(&sys->Firmware, nvram, nvramsize, true, 0x010101);
 
     if (!GameCard_Init(&sys->GameCard, &cfg->NTR.GameCard, sys->NTRBios7.b8)) goto fail;

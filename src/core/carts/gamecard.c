@@ -37,7 +37,7 @@ bool GameCard_Init(GameCard* card, const GameCardCfg* cfg, u8* bios7)
     SDL_IOStream* rom;
     if ((rom = SDL_IOFromFile(cfg->ROMPath, "rb")) == NULL)
     {
-        LogPrint(LOG_ALWAYS, "Could not open rom: %s\n%s", cfg->ROMPath, SDL_GetError());
+        LogPrint(LOG_ALWAYS, "Could not open rom: %s\n%s\n", cfg->ROMPath, SDL_GetError());
 
         free(card->ROM);
         return false;
