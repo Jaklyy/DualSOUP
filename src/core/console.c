@@ -687,7 +687,7 @@ void IF7_Set(Console* sys, const IRQIDs id, const timestamp now)
 
 void Console_WriteInputIRQ(Console* sys, const u16 newVal, const u16 mask, const timestamp now, const bool a9)
 {
-    const u16 inputs = sys->InputMain;
+    const u16 inputs = ~sys->InputMain;
     const u16 oldInputMask = sys->InputIRQ[a9].InputBitField;
 
     const bool oldIRQ = sys->InputIRQ[a9].IRQEnable
@@ -719,8 +719,8 @@ void Console_UpdateInput(Console* sys, const u16 newButtonsAGB, const u16 newBut
         if (!sys->InputIRQ[i].IRQEnable) break;
 
         const u16 mask = sys->InputIRQ[i].InputBitField;
-        u16 old = sys->InputMain & mask;
-        u16 new = newButtonsAGB & mask;
+        u16 old = (~sys->InputMain) & mask;
+        u16 new = (~newButtonsAGB ) & mask;
         if (sys->InputIRQ[i].IRQSel) // AND
         {
             if ((old ^ new) // inputs changed
