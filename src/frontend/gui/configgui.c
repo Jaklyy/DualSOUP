@@ -22,11 +22,11 @@ static const SDL_DialogFileFilter NVRAMFilters[2] = { { "NDS firmware image", "b
 static const SDL_DialogFileFilter GBABiosFilters[2] = { { "GBA bios", "bin;rom" },                      { "All files", "*" } };
 
 static const SDL_DialogFileFilter CardROMFilters[2] = { { "NDS ROM", "nds;nds.enc;srl" },               { "All files", "*" } };
-static const SDL_DialogFileFilter CardSavFilters[2] = { { "NDS SRAM", "sav" },                          { "All files", "*" } };
+static const SDL_DialogFileFilter CardSavFilters[2] = { { "NDS save", "sav" },                          { "All files", "*" } };
 static const SDL_DialogFileFilter GM9InfoFilters[2] = { { "GM9 dump info", "txt" },                     { "All files", "*" } };
 
 static const SDL_DialogFileFilter PakROMFilters[2] = { { "GBA ROM", "gba" },                            { "All files", "*" } };
-static const SDL_DialogFileFilter PakSavFilters[2] = { { "GBA SRAM", "sav;save;ram;eep;eeprom;flash" }, { "All files", "*" } };
+static const SDL_DialogFileFilter PakSavFilters[2] = { { "GBA save", "sav;save;ram;eep;eeprom;flash" }, { "All files", "*" } };
 static const SDL_DialogFileFilter PakEepFilters[2] = { { "GBA EEPROM", "sav;save;ram;eep;eeprom" },     { "All files", "*" } };
 
 typedef struct
@@ -391,17 +391,16 @@ void SysImportGui_Loop(MainGUI* mgui, MainCfg* mcfg)
     CoreCfg* cfg = &igui->Cfg;
     if (!igui->Show) return;
 
-    ImGui_SetNextWindowSize((ImVec2){340.0, (igui->EditFolder != nullptr) ? 444.0 : 422.0}, ImGuiCond_FirstUseEver);
+    ImGui_SetNextWindowSize((ImVec2){360.0, (igui->EditFolder != nullptr) ? 490.0 : 470.0}, ImGuiCond_Appearing);
     if (!ImGui_Begin(((igui->EditFolder != nullptr) ? "Edit DS System" : "Import DS System"), &igui->Show, 0))
         return ImGui_End();
 
+    ImGui_InputTextEx("Name", cfg->FriendlyName, strlen(cfg->FriendlyName)+1, ImGuiInputTextFlags_CallbackResize, FilePathTextCallback, &cfg->FriendlyName);
 
     if (ImGui_ComboChar("Console Type", &igui->ConsoleType, &ConsoleModelsStr[1], 2))
     {
         cfg->Model = igui->ConsoleType + ConsoleModel_NTR001; // TEMP
     }
-
-    ImGui_InputTextEx("Name", cfg->FriendlyName, strlen(cfg->FriendlyName)+1, ImGuiInputTextFlags_CallbackResize, FilePathTextCallback, &cfg->FriendlyName);
 
     ImGui_SeparatorText("Files");
 
@@ -421,6 +420,22 @@ void SysImportGui_Loop(MainGUI* mgui, MainCfg* mcfg)
         ImGui_BeginDisabled(igui->NvramPath[0] == '\0');
         ImGui_Checkbox("Reimport Firmware", &igui->InitNvram);
         ImGui_EndDisabled();
+    }
+
+    ImGui_SeparatorText("Power");
+    {
+        const char* const batteryModes[] = {"Use Device Battery", "Use Controller Battery", "Low", "Good", "Low + Charging", "Good + Charging"};
+        if (ImGui_BeginCombo("Battery Setting", batteryModes[cfg->NTR.Battery], 0))
+        {
+            for (u64 i = 0; i < countof(batteryModes); i++)
+            {
+                if (ImGui_SelectableEx(batteryModes[i], cfg->NTR.Battery==i, 0, (ImVec2){0,0}))
+                    cfg->NTR.Battery = i;
+
+                if (cfg->NTR.Battery==i) ImGui_SetItemDefaultFocus();
+            }
+            ImGui_EndCombo();
+        }
     }
 
     ImGui_SeparatorText("TSC Range");
@@ -732,7 +747,7 @@ void NDSImportGui_Loop(MainGUI* mgui, MainCfg* mcfg)
     GameCardCfg* cfg = &igui->Cfg;
     if (!igui->Show) return;
 
-    ImGui_SetNextWindowSize((ImVec2){340.0, (igui->EditFolder != nullptr) ? 553.0 : 530.0}, ImGuiCond_FirstUseEver);
+    ImGui_SetNextWindowSize((ImVec2){340.0, (igui->EditFolder != nullptr) ? 523.0 : 500.0}, ImGuiCond_Appearing);
     if (!ImGui_Begin(((igui->EditFolder != nullptr) ? "Edit NDS Game Card" : "Import NDS Game Card"), &igui->Show, 0))
         return ImGui_End();
 
@@ -799,7 +814,7 @@ void NDSImportGui_Loop(MainGUI* mgui, MainCfg* mcfg)
         const char* const romsizes[] = {"1 MiB", "2 MiB", "4 MiB", "8 MiB", "16 MiB", "32 MiB", "64 MiB", "128 MiB", "256 MiB", "512 MiB"};
         constexpr u64 romsizebase = CTZ_CONSTEXPR(MiB(1));
         u8 cursel = cfg->ROMChipSize-romsizebase;
-        if (ImGui_BeginCombo("ROM Chip Size", romsizes[cursel], 0))
+        if (ImGui_BeginCombo("Chip Size##ROM", romsizes[cursel], 0))
         {
             for (u64 i = 0; i < countof(romsizes); i++)
             {
@@ -812,13 +827,13 @@ void NDSImportGui_Loop(MainGUI* mgui, MainCfg* mcfg)
         }
     }
 
-    ImGui_InputIntEx("ROM Chip ID", (s32*)&cfg->ROMChipID, 0, 0, ImGuiInputTextFlags_CharsHexadecimal|ImGuiInputTextFlags_CharsUppercase);
+    ImGui_InputIntEx("Chip ID##ROM", (s32*)&cfg->ROMChipID, 0, 0, ImGuiInputTextFlags_CharsHexadecimal|ImGuiInputTextFlags_CharsUppercase);
 
 
-    ImGui_SeparatorText("SPI/SRAM Chip");
+    ImGui_SeparatorText("SPI/Save Chip");
 
     {
-        const char* const spitype[] = {"None", "Direct SRAM Chip", "Infrared (HLE)"};
+        const char* const spitype[] = {"None", "Direct Save Chip", "Infrared (HLE)"};
         u8 cursel = cfg->SPIBusType;
         if (ImGui_BeginCombo("SPI Bus Type", spitype[cursel], 0))
         {
@@ -837,7 +852,7 @@ void NDSImportGui_Loop(MainGUI* mgui, MainCfg* mcfg)
     {
         const char* const sramchiptype[] = {"None", "Flash (Max: 16 MiB)", "EEPROM w/ 9 Bit Addr (Max: 512 Bytes)", "EEPROM w/ 16 Bit Addr (Max: 64 KiB)", "EEPROM w/ 24 Bit Addr (Max: 16 MiB)"};
         u8 cursel = cfg->SRAMChipType;
-        if (ImGui_BeginCombo("SRAM Chip Type", sramchiptype[cursel], 0))
+        if (ImGui_BeginCombo("Save Chip Type", sramchiptype[cursel], 0))
         {
             for (u64 i = 0; i < countof(sramchiptype); i++)
             {
@@ -855,7 +870,7 @@ void NDSImportGui_Loop(MainGUI* mgui, MainCfg* mcfg)
         const char* const sramSizes[] = {"512 B", "1 KiB", "2 KiB", "4 KiB", "8 KiB", "16 KiB", "32 KiB", "64 KiB", "128 KiB", "256 KiB", "512 KiB", "1 MiB", "2 MiB", "4 MiB", "8 MiB", "16 MiB"};
         constexpr u64 sramSizebase = CTZ_CONSTEXPR((int)512);
         u8 cursel = cfg->SRAMChipSize - sramSizebase;
-        if (ImGui_BeginCombo("SRAM Chip Size", sramSizes[cursel], 0))
+        if (ImGui_BeginCombo("Save Chip Size", sramSizes[cursel], 0))
         {
             for (u64 i = 0; i < countof(sramSizes); i++)
             {
@@ -1227,7 +1242,7 @@ void GBAImportGui_Loop(MainGUI* mgui, MainCfg* mcfg)
     GamePakCfg* cfg = &igui->Cfg;
     if (!igui->Show) return;
 
-    ImGui_SetNextWindowSize((ImVec2){340.0, (igui->EditFolder != nullptr) ? 436.0 : 414.0}, ImGuiCond_FirstUseEver);
+    ImGui_SetNextWindowSize((ImVec2){354.0, (igui->EditFolder != nullptr) ? 614.0 : 570.0}, ImGuiCond_Appearing);
     if (!ImGui_Begin(((igui->EditFolder != nullptr) ? "Edit GBA Game Pak" : "Import GBA Game Pak"), &igui->Show, 0))
         return ImGui_End();
 
@@ -1299,7 +1314,7 @@ void GBAImportGui_Loop(MainGUI* mgui, MainCfg* mcfg)
         const char* const romsizes[] = {"1 MiB", "2 MiB", "4 MiB", "8 MiB", "16 MiB", "32 MiB"};
         constexpr u64 romsizebase = CTZ_CONSTEXPR(MiB(1));
         u8 cursel = cfg->ROMChipSize-romsizebase;
-        if (ImGui_BeginCombo("ROM Chip Size", romsizes[cursel], 0))
+        if (ImGui_BeginCombo("Chip Size##ROM", romsizes[cursel], 0))
         {
             for (u64 i = 0; i < countof(romsizes); i++)
             {
@@ -1335,7 +1350,7 @@ void GBAImportGui_Loop(MainGUI* mgui, MainCfg* mcfg)
         const char* const eepSizes[] = {"512 B", "1 KiB", "2 KiB", "4 KiB", "8 KiB", "16 KiB", "32 KiB", "64 KiB", "128 KiB"};
         constexpr u64 eepSizeBase = CTZ_CONSTEXPR((int)512);
         u8 curSel = cfg->EEPROMChipSize - eepSizeBase;
-        if (ImGui_BeginCombo("EEPROM Chip Size", eepSizes[curSel], 0))
+        if (ImGui_BeginCombo("Chip Size##EEP", eepSizes[curSel], 0))
         {
             for (u64 i = 0; i < countof(eepSizes); i++)
             {
@@ -1349,12 +1364,12 @@ void GBAImportGui_Loop(MainGUI* mgui, MainCfg* mcfg)
     }
     ImGui_EndDisabled();
 
-    ImGui_SeparatorText("SRAM Chip");
+    ImGui_SeparatorText("Save Chip");
 
     {
         const char* const sramtype[] = {"None", "SRAM", "Flash"};
         u8 cursel = cfg->SRAMType;
-        if (ImGui_BeginCombo("SRAM Chip Type", sramtype[cursel], 0))
+        if (ImGui_BeginCombo("Chip Type##SAV", sramtype[cursel], 0))
         {
             for (u64 i = 0; i < countof(sramtype); i++)
             {
@@ -1372,7 +1387,7 @@ void GBAImportGui_Loop(MainGUI* mgui, MainCfg* mcfg)
         const char* const sramSizes[] = {"512 B", "1 KiB", "2 KiB", "4 KiB", "8 KiB", "16 KiB", "32 KiB", "64 KiB", "128 KiB"};
         constexpr u64 sramSizebase = CTZ_CONSTEXPR((int)512);
         u8 cursel = cfg->SRAMChipSize - sramSizebase;
-        if (ImGui_BeginCombo("SRAM Chip Size", sramSizes[cursel], 0))
+        if (ImGui_BeginCombo("Chip Size##SAV", sramSizes[cursel], 0))
         {
             for (u64 i = 0; i < countof(sramSizes); i++)
             {
@@ -1394,7 +1409,7 @@ void GBAImportGui_Loop(MainGUI* mgui, MainCfg* mcfg)
             [GamePakFlash_Macronix]="Macronix",
             [GamePakFlash_Sanyo]="Sanyo"};
         u8 cursel = cfg->GamePakFlashType;
-        if (ImGui_BeginCombo("Flash Chip Variant", flashtypes[cursel], 0))
+        if (ImGui_BeginCombo("Flash Variant", flashtypes[cursel], 0))
         {
             for (u64 i = 0; i < countof(flashtypes); i++)
             {

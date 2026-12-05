@@ -11,6 +11,7 @@
 #include <SDL3/SDL_thread.h>
 #include <SDL3/SDL_mutex.h>
 #include <SDL3/SDL_filesystem.h>
+#include <SDL3/SDL_power.h>
 
 #include "imgui/dcimgui_impl_sdl3.h"
 
@@ -162,6 +163,49 @@ int SDLCALL Core_Init(void* pass)
             SDL_UnlockMutex(mailbox->CfgMutex);
 
             Console_UpdateInput(sys, newInput & 0xFFFF, (newInput >> 16) & 0xFFFF, tc.X, tc.Y, tc.Touched, sys->NewSync);
+        }
+
+        if (pollchk && (sys->NextPowerPoll <= (SDL_GetPerformanceCounter()/SDL_GetPerformanceFrequency())))
+        {
+            sys->NextPowerPoll = (SDL_GetPerformanceCounter()/SDL_GetPerformanceFrequency()) + 120; // add 2 minutes
+
+            int seconds = -1;
+            int percent = -1;
+            bool low = false;
+            bool charging = true;
+            SDL_PowerState state;
+            switch(mailbox->Cfg->NTR.Battery)
+            {
+            case BatteryMode_Device:
+            {
+                state = SDL_GetPowerInfo(&seconds, &percent);
+                goto logic;
+            }
+            case BatteryMode_Controller:
+            {
+                state = SDL_GetGamepadPowerInfo(mailbox->Pad, &percent);
+                goto logic;
+            }
+            case BatteryMode_Low: PMIC_UpdateBattery(sys, true, false); break;
+            case BatteryMode_Good: PMIC_UpdateBattery(sys, false, false); break;
+            case BatteryMode_LowCharging: PMIC_UpdateBattery(sys, true, true); break;
+            case BatteryMode_GoodCharging: PMIC_UpdateBattery(sys, false, true); break;
+            }
+            if (false)
+            {
+                logic:
+
+                if (state == SDL_POWERSTATE_ON_BATTERY)
+                    charging = false;
+
+                // todo: better logic here
+                if (percent > 20) low = false;
+                else if (percent >= 0) low = true;
+                else if (seconds > (30*60)) low = false;
+                else if (seconds >= 0) low = false;
+
+                PMIC_UpdateBattery(sys, low, charging);
+            }
         }
 
         ret = Console_MainLoop(sys);
@@ -429,7 +473,7 @@ int main()
                 break;
             }
             }
-        }\
+        }
 
         MainGUI_Loop(sys, &mailbox, &mgui, &mcfg, cthrd != NULL);
 

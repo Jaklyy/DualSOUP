@@ -10,6 +10,14 @@ void PMIC_Init(Console* sys)
     sys->PMIC.BacklightLevels.AlwaysSet = true;
 }
 
+void PMIC_UpdateBattery(Console* sys, const bool low, const bool charging)
+{
+    PMIC* pmic = &sys->PMIC;
+
+    pmic->LEDRed = low;
+    pmic->BacklightLevels.Charging = charging;
+}
+
 u8 PMIC_CMDSend(Console* sys, const u8 val, const bool chipsel)
 {
     PMIC* pmic = &sys->PMIC;

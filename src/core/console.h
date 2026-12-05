@@ -268,6 +268,17 @@ constexpr SysCfg SysCfg_Defaults[ConsoleModel_MAX] =
     },
 };
 
+typedef enum {
+    BatteryMode_Device,
+    BatteryMode_Controller,
+    BatteryMode_Low,
+    BatteryMode_Good,
+    BatteryMode_LowCharging,
+    BatteryMode_GoodCharging,
+
+    BatteryMode_MAX [[maybe_unused]],
+} PMIC_BatteryMode;
+
 // cfg used to initialize the emulator core
 typedef struct
 {
@@ -291,6 +302,7 @@ typedef struct
         char* Bios7;
         char* Bios9;
         GameCardCfg GameCard;
+        PMIC_BatteryMode Battery;
     } NTR; // NTR+
     struct {
         char* Bios7;
@@ -685,6 +697,7 @@ typedef struct Console
     u64 OldTime;
     u64 OldTimeActual;
     u64 TimeFrac;
+    u64 NextPowerPoll;
     volatile double FrameTime;
     volatile double FrameTimeActual;
     bool DirectBoot;
@@ -817,3 +830,4 @@ void IF7_Set(Console* sys, const IRQIDs id, const timestamp now);
 
 void Console_UpdateInput(Console* sys, const u16 newButtonsAGB, const u16 newButtonsNTR, const u16 tscX, const u16 tscY, const bool tscPress, const timestamp pollTs);
 void Console_WriteInputIRQ(Console* sys, const u16 newVal, const u16 mask, const timestamp now, const bool a9);
+void PMIC_UpdateBattery(Console* sys, const bool low, const bool charging);

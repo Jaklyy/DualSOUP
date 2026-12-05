@@ -354,6 +354,22 @@ static const ConfigEntry CoreCfgData[] =
         .Type=      SEARCH_U16HEX,
     },
     {
+        .Name=      "Battery",
+        .EnumNames= (const char*[]){
+            [BatteryMode_Device] = "Device",
+            [BatteryMode_Controller] = "Controller",
+            [BatteryMode_Low] = "Low",
+            [BatteryMode_Good] = "Good",
+            [BatteryMode_LowCharging] = "ChargingLow",
+            [BatteryMode_GoodCharging] = "ChargingGood",
+        },
+        .Offset=    offsetof(CoreCfg, NTR.Battery),
+        .UMinVal=   0,
+        .UMaxVal=   BatteryMode_MAX,
+        .UDefVal=   BatteryMode_GoodCharging,
+        .Type=      SEARCH_ENUMU8,
+    },
+    {
         .Name=      "ConsoleModel",
         .EnumNames= (const char*[]){
             [ConsoleModel_Custom]="Custom",
