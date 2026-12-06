@@ -678,7 +678,10 @@ bool GamePakROMPrefetcher_Drain(Console* sys, timestamp now)
     {
 #ifdef SANITYCHECK
         if (bus->PBuf_ADDRS[bus->PBuf_FIFODrain] != (((sys->Bus7.PipeFIFO[sys->Bus7.ReqActivePtr].Addr & ((sys->Bus7.PipeFIFO[sys->Bus7.ReqActivePtr].Size == HSIZE_32) ? ~3 : ~1))>>1) & 0xFFFFFF))
-            CrashSpectacularly("ADDR MISMATCH: %08X %08X\n", bus->PBuf_ADDRS[bus->PBuf_FIFODrain], ((sys->Bus7.PipeFIFO[sys->Bus7.ReqActivePtr].Addr & ((sys->Bus7.PipeFIFO[sys->Bus7.ReqActivePtr].Size == HSIZE_32) ? ~3 : ~1))>>1) & 0xFFFFFF);
+        {
+            LogPrint(LOG_EMUBUG, "PREFETCHER ADDR MISMATCH: %08X %08X\n", bus->PBuf_ADDRS[bus->PBuf_FIFODrain], ((sys->Bus7.PipeFIFO[sys->Bus7.ReqActivePtr].Addr & ((sys->Bus7.PipeFIFO[sys->Bus7.ReqActivePtr].Size == HSIZE_32) ? ~3 : ~1))>>1) & 0xFFFFFF);
+            Sched_AddEvent(sys, now, Evt_DebugBreak);
+        }
 #endif
         u32 rdata = bus->PBuf_FIFO[bus->PBuf_FIFODrain];
         bus->PBuf_FIFODrain += 1;

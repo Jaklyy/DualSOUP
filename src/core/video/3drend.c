@@ -1175,6 +1175,16 @@ void SWRen_Init(Console* sys, const timestamp now)
     sys->SWRenStart = true;
 }
 
+void SWRen_Skip(Console* sys, const timestamp now)
+{
+    if (!sys->SWRenStart) return;
+    while (sys->SWRenTimestamp < sys->SWRenTarget) SDL_CPUPauseInstruction();
+
+    timestamp diff = now - sys->SWRenTarget;
+    sys->SWRenTarget += diff;
+    sys->SWRenTimestamp += diff;
+}
+
 int SDLCALL SWRen_MainLoop(void* ptr)
 {
     Console* sys = ptr;

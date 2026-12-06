@@ -331,6 +331,7 @@ typedef struct Console
     timestamp AHBBusyTS[Dev_Max];
 
     Sched Sched;
+    Sched SleepSched;
 
     SysCfg SysCfg; // there was padding here, ok?
 
@@ -347,7 +348,10 @@ typedef struct Console
     bool AGB;
     bool IME9;
     bool IME7;
-    bool A7ClkDisable;
+    struct {
+        bool A7ClkDisable : 1;
+        bool AGBClkDisable : 1;
+    }; // clock disables
 
     alignas(u32) VRAMCR VRAMCR[9];
     u8 WRAMCR;
@@ -827,6 +831,9 @@ bool Console_CheckARM7Wake(Console* sys);
 void IRQ7_Update(Console* sys, const timestamp now);
 void IF7_Clear(Console* sys, u32 wrdata, const timestamp now);
 void IF7_Set(Console* sys, const IRQIDs id, const timestamp now);
+
+void Console_StartSleep(Console* sys, timestamp now);
+void Console_WakeSleep(Console* sys, timestamp now);
 
 void Console_UpdateInput(Console* sys, const u16 newButtonsAGB, const u16 newButtonsNTR, const u16 tscX, const u16 tscY, const bool tscPress, const timestamp pollTs);
 void Console_WriteInputIRQ(Console* sys, const u16 newVal, const u16 mask, const timestamp now, const bool a9);

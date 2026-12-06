@@ -747,9 +747,10 @@ void IO7_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, co
                     //          modes 0 & 1 seem to just switch to normal gba display mode
                     //          mode 2 seems to break the switch to gba display mode? and results in it displaying:
                     //              bank a: every other frame + border of bank A
-                    //              bank b: untested (similar to b?)
+                    //              bank b: untested (similar to a?)
                     //              bank c: nothing
-                    //              bank d: untested (nothing?)
+                    //              bank d: untested (nothing too?)
+                    //              i suspect it relies on the switch from modes 0/1/3 -> mode 2 in order to properly initialize the gba mode page flipping somehow?
                     //          mode 3 seems to display the fifo contents for a couple frames before switching over? might be worth testing more
                     //     dont seem to matter:
                     //       vram banks A/B enable (not sure about border, but it doesn't seem to prevent the game from displaying at least?)
@@ -765,6 +766,7 @@ void IO7_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, co
                     break;
                 case 3: // sleep
                     // this should be similar to halt but disabling a bunch more hardware...?
+                    // probably similar to gba stop mode...?
                     LogPrint(LOG_ARM7|LOG_UNIMP, "I dont really know what sleep does but it's not in yet!\n");
                     break;
                 }

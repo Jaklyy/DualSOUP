@@ -115,12 +115,36 @@ void IOAGB_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, 
                 switch((wrdata >> 15) & 0x1)
                 {
                 case 0: // halt; stop clocking arm7tdmi until IE & IF
+                    // checkme: can keypad wake it instantly without its irq enabled in keycnt?
                     if (!Console_CheckARM7Wake(sys)) // checkme: might still halt for a little?
                         sys->A7ClkDisable = true;
                     break;
-                case 1: // sleep
-                    // this should be similar to halt but disabling a bunch more hardware...?
-                    LogPrint(LOG_ARM7|LOG_UNIMP, "I dont really know what sleep does but it's not in yet!\n");
+                case 1: // stop/sleep
+                    // allgedly this should disable (almost?) every clock in the system?
+
+                    // wakes on IF & IE (checkme?)
+                        // keypad irq is able to trigger
+                            // keypad can also wake it up regardless of an irq being enabled in the keycnt register; requires keypad irq enabled in IE though.
+                        // sio general purpose mode irqs supposedly work too?
+                        // game pak irqs work too allegedly?
+                        // NOTE: 3DS seems to replace this logic in order to control wake up entirely on arm11 side
+
+                    // gba mode vcount is stopped (tested on 3ds) (...but contradictory evidence was found on agb-001? needs more testing)
+                        // unsure how the lcd is driven during this...?
+                            // supposedly disabled by an external signal somehow...?
+                            // ags it seemed to pause sending anything to the lcd resulting in the screen gradually whiting out
+                            // seems like the lcd just isn'd driven any more?
+                            // not sure how that works with nds mode, since the lcd is seemingly driven entirely independently of gba mode?
+                        // gbatek says the video needs to be disabled before or else "video just freezes, but still keeps consuming battery power"
+                        // i dont know what that means
+
+                    // sound is stopped
+                        // not sure if this stops channels (probably)
+                        // and/or pwm output (probably)
+                        // at the very least some software doesn't stop sound before going to bed, so this is needed
+
+                    if (!Console_CheckARM7Wake(sys)) // checkme: might still halt for a little?
+                        Sched_AddEvent(sys, now, Evt_StartSleep);
                     break;
                 }
             }

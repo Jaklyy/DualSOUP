@@ -543,6 +543,7 @@ void Console_DirectBoot(Console* sys)
 void Console_Reset(Console* sys, timestamp now)
 {
     Sched_Reset(&sys->Sched);
+    Sched_Reset(&sys->SleepSched);
 
     GamePakBus_Reset(sys);
 
@@ -569,6 +570,7 @@ void Console_ResetAGB(Console* sys, timestamp now)
 {
     now = DSClkAlignSys(now, true);
     Sched_Reset(&sys->Sched);
+    Sched_Reset(&sys->SleepSched);
 
     // TODO: are these always running?
     Sched_AddEvent(sys, now, Evt_MixAudio);
@@ -655,11 +657,55 @@ void LevelIRQ9_Stop(Console* sys, const IRQIDs id)
     sys->IF9Persist &= ~((u32)1<<id);
 }
 
-// arm7 halt is implemented by the SoC hardware
+// arm7 halt and agb stop is implemented by the SoC hardware
 // it checks for IE and IF; IME only prevents irqs from signaling the processor
 bool Console_CheckARM7Wake(Console* sys)
 {
     return (sys->IE7 & sys->IF7);
+}
+
+void Console_StartSleep(Console* sys, timestamp now)
+{
+    // really hacky way to stop most events without making the scheduler any slower
+    // save and unschedule paused events in a separate copy of the scheduler.
+    for (typeof(Scheduler_Events) i = Evt_Null+1; i < Evt_Invalid; i++)
+    {
+        // certain events should be allowed to run during sleep/stop mode
+        if (i != Evt_DebugBreak && i != Evt_PollInput // internal stuff
+         && i != Evt_UpdateIRQ9 && i != Evt_UpdateIRQ7 && !((i >= Evt_IRQ9_VBlank) && (i <= Evt_IRQ7_WiFi)) // allow irqs to raise if in progress (checkme?)
+         && i != Evt_ConsolePowerOff)
+        {
+            sys->SleepSched.Prev[i] = sys->Sched.Prev[i];
+            if (sys->SleepSched.Prev[i] != Evt_Invalid)
+            {
+                sys->SleepSched.Times[i] = sys->Sched.Times[i] - now; // preserve offsets
+            }
+            Sched_RemoveEvent(&sys->Sched, i); // remove event
+        }
+    }
+
+    // catch these guys up to the point where their clocks get stopped
+    PPU_Sync(sys, now);
+    SWRen_Sync(sys, now);
+
+    Sched_AddEvent(sys, now, Evt_SleepEndFrame);
+    sys->AGBClkDisable = true;
+}
+
+void Console_WakeSleep(Console* sys, timestamp now)
+{
+    for (typeof(Scheduler_Events) i = Evt_Null+1; i < Evt_Invalid; i++)
+    {
+        if (sys->SleepSched.Prev[i] != Evt_Invalid)
+            Sched_AddEvent(sys, sys->SleepSched.Times[i] + now, i); // restore events with their prior offsets from now
+    }
+
+    // skip the ppus/3d renderer ahead to catch them up with now; since they're likely several frames behind.
+    PPU_Skip(sys, now);
+    SWRen_Skip(sys, now);
+
+    Sched_RemoveEvent(&sys->Sched, Evt_SleepEndFrame);
+    sys->AGBClkDisable = false;
 }
 
 void IRQ7_Update(Console* sys, const timestamp now)
@@ -670,6 +716,11 @@ void IRQ7_Update(Console* sys, const timestamp now)
     // gba/nds uses an external mechanism for power saving for the arm7tdmi
     if (sys->A7ClkDisable && Console_CheckARM7Wake(sys))
         Bus7_A7Wake(sys, now);
+
+    // check if sleep mode should wake up
+    // checkme: i dont think i actually need this?
+    //if (sys->AGBClkDisable && Console_CheckARM7Wake(sys))
+    //    Sched_AddEvent(sys, now, Evt_WakeSleep);
 }
 
 void IF7_Clear(Console* sys, u32 wrdata, const timestamp now)
@@ -713,24 +764,25 @@ void Console_UpdateInput(Console* sys, const u16 newButtonsAGB, const u16 newBut
     // handle key irq
     for (int i = 0; i < 2; i++)
     {
-        // TODO: at least on 3ds, keypad irq can wake the agb hardware from sleep mode regardless of irq settings in IE, IME, or the keypad irq enable bit itself.
-        // actual gba hw seems to require any(?) irq to be raised instead.
-        // nds/lite behavior is unconfirmed.
-        if (!sys->InputIRQ[i].IRQEnable) break;
-
+        bool raise = false;
         const u16 mask = sys->InputIRQ[i].InputBitField;
         u16 old = (~sys->InputMain) & mask;
         u16 new = (~newButtonsAGB ) & mask;
         if (sys->InputIRQ[i].IRQSel) // AND
-        {
-            if ((old ^ new) // inputs changed
-             && (new == mask)) // new inputs match target
-                Sched_AddEvent(sys, pollTs, (i == 0) ? Evt_IRQ7_Keypad : Evt_IRQ9_Keypad);
-        }
+            raise = ((old ^ new) && (new == mask)); // inputs changed && new inputs match target
         else // OR
+            raise = ((!old && new)); // previous inputs did not raise irq; new does. // CHECKME: is this correct?
+
+        if (raise)
         {
-            if ((!old && new)) // previous inputs did not raise irq; new does. // CHECKME: is this correct?
-                Sched_AddEvent(sys, pollTs, (i == 0) ? Evt_IRQ7_Keypad : Evt_IRQ9_Keypad);
+            if (sys->InputIRQ[i].IRQEnable) Sched_AddEvent(sys, pollTs, (i == 0) ? Evt_IRQ7_Keypad : Evt_IRQ9_Keypad);
+            if ((i == 0) && (sys->IE7 & (1<<IRQ_Keypad))) // ARM 7; IE must be set
+            {
+                // keycnt can wake even without actually raising an irq.
+                // CHECKME: does this apply to NDS as well?
+                if (sys->A7ClkDisable) Bus7_A7Wake(sys, pollTs);
+                if (sys->AGBClkDisable) Sched_AddEvent(sys, pollTs, Evt_WakeSleep);
+            }
         }
     }
 
@@ -745,7 +797,7 @@ void Console_UpdateInput(Console* sys, const u16 newButtonsAGB, const u16 newBut
 
 bool Console_TestIfPollingNeeded(Console* sys, timestamp now)
 {
-    return (now - sys->LastPoll) > (NTRFrame_Cycles * (Sched_Clock / NTR_SysClock) / 4);
+    return (now - sys->LastPoll) > DSClk33(NTRFrame_Cycles / 4);
 }
 
 Core_Ret Console_MainLoop(Console* sys)

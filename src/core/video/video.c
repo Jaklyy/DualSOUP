@@ -54,6 +54,21 @@ void PPU_Init(Console* sys, const timestamp now)
 #endif
 }
 
+void PPU_Skip(Console* sys, const timestamp now)
+{
+#ifndef SINGLETHREADRASTER
+    if (!sys->PPUStart) return;
+    while ((sys->PPUATimestamp < sys->PPUTarget) || (sys->PPUBTimestamp < sys->PPUTarget)) SDL_CPUPauseInstruction();
+
+    timestamp diff = now - sys->PPUTarget;
+    sys->PPUTarget += diff;
+    sys->PPUATimestamp += diff;
+    sys->PPUBTimestamp += diff;
+    sys->PPU_A.ScanlineStart += diff;
+    sys->PPU_B.ScanlineStart += diff;
+#endif
+}
+
 void LCD_HBlank(Console* sys, timestamp now)
 {
     // set hblank flag

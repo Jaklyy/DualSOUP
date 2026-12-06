@@ -14,6 +14,9 @@ ENUMPH(PollInput) \
  \
 ENUMPH(PPUSync) \
  \
+ENUMPH(StartSleep) \
+ENUMPH(WakeSleep) \
+ \
 ENUMPH(UpdateIRQ9) \
 ENUMPH(UpdateIRQ7) \
  \
@@ -75,6 +78,7 @@ ENUMPH(CardROM) ENUMPH(CardSPI9) ENUMPH(CardSPI7) \
  \
 ENUMPH(ConsolePowerOff) \
 ENUMPH(EndFrame) \
+ENUMPH(SleepEndFrame) \
  \
 ENUMPH(Invalid) \
 ENUMPH(Max)

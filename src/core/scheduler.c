@@ -177,7 +177,13 @@ Core_Ret Sched_RunEvent(Console* sys)
     default:
         CrashSpectacularly("FATAL: INVALID SCHEDULER EVENT: %"PRIu8"\n", evt);
 
+    case Evt_PollInput:     sys->NewSync = now; return Core_Poll;
+    case Evt_DebugBreak:    sys->NewSync = now; return Core_Break;
+
     case Evt_PPUSync:       sys->PPUTarget = now; Sched_AddEvent(sys, now+DSClk33(213), Evt_PPUSync); break;
+
+    case Evt_StartSleep:    Console_StartSleep(sys, now); break;
+    case Evt_WakeSleep:     Console_WakeSleep(sys, now); break;
 
     case Evt_IRQ9_VBlank
      ... Evt_IRQ9_Time3:    IF9_Set(sys, (evt - Evt_IRQ9_VBlank + IRQ_VBlank), now); break;
@@ -260,10 +266,9 @@ Core_Ret Sched_RunEvent(Console* sys)
     case Evt_CardSPI9:      GameCard_SPIFinish(sys, true); break;
     case Evt_CardSPI7:      GameCard_SPIFinish(sys, false); break;
 
-    case Evt_ConsolePowerOff: sys->NewSync = now; return Core_PowerOff;
-    case Evt_EndFrame: sys->NewSync = now; return Core_EndFrame;
-    case Evt_PollInput: sys->NewSync = now; return Core_Poll;
-    case Evt_DebugBreak: sys->NewSync = now; return Core_Break;
+    case Evt_ConsolePowerOff:   sys->NewSync = now; return Core_PowerOff;
+    case Evt_SleepEndFrame:     Sched_AddEvent(sys, now + DSClk33(NTRFrame_Cycles / 4), Evt_SleepEndFrame); [[fallthrough]];
+    case Evt_EndFrame:          sys->NewSync = now; return Core_EndFrame;
     }
     return Core_Continue;
 }
