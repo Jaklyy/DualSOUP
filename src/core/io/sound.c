@@ -197,6 +197,23 @@ void SoundChannel_Disable(Console* sys, const u8 num, timestamp now)
     sys->SoundChannels[num].CR.Enable = false;
 }
 
+// reference: https://gbdev.io/pandocs/Audio_details.html#noise-channel-ch4
+void NoiseLFSR_Tick(u16* lfsr, const bool shortLFSR)
+{
+    // bit 15 is set to the result of (bit 0 == bit 1)
+    bool lfsrIn = (*lfsr & 1) == ((*lfsr >> 1) & 1);
+    *lfsr |= lfsrIn<<15;
+
+    // bit 7 is set to the result as well for the short lfsr mode
+    if (shortLFSR)
+    {
+        *lfsr &= ~(1<<7);
+        *lfsr |= lfsrIn<<7;
+    }
+    // lfsr is shifted right; lsb is used to control volume
+    *lfsr >>= 1;
+}
+
 void SoundFIFO_Sample(Console* sys, const u8 num, const timestamp now)
 {
     SoundChannel* channel = &sys->SoundChannels[num];
@@ -317,19 +334,8 @@ void SoundFIFO_Sample(Console* sys, const u8 num, const timestamp now)
         {
             if (num >= 14) // noise
             {
-                if (channel->Noise_Cur & 0x1)
-                {
-                    channel->Noise_Cur >>= 1;
-                    channel->Noise_Cur ^= 0x6000;
-
-                    channel->CurSample = -0x7FFF;
-                }
-                else
-                {
-                    channel->Noise_Cur >>= 1;
-
-                    channel->CurSample = 0x7FFF;
-                }
+                NoiseLFSR_Tick(&channel->Noise_LFSR, false);
+                channel->CurSample = (channel->Noise_LFSR & 1) ? 0x7FFF : -0x7FFF;
             }
             else if (num >= 8) // wave
             {
@@ -500,7 +506,8 @@ void SoundChannel_Start(Console* sys, SoundChannel* channel, const u8 num, const
     }
 
     // reset noise prng
-    channel->Noise_Cur = 0x7FFF;
+    // CHECKME: initial state seems to be 1 on 3DS...?
+    channel->Noise_LFSR = 0;
 
     // reset fifo
     channel->FIFO_Bytes = 0;

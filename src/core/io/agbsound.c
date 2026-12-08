@@ -1,5 +1,6 @@
 #include "core/console.h"
 #include "agbsound.h"
+#include "sound.h"
 #include "dma.h"
 
 
@@ -161,6 +162,7 @@ void AGBPulse_Tick(Console* sys, const timestamp now, const bool id)
     if (AGBEnvelope_Step(&p->Regs.Envelope, &p->Latched.Envelope, now))
         AGBPulse_UpdateSample(sys, id);
 }
+
 void AGBWave_Run(Console* sys, const timestamp now)
 {
     CGBSndWave* w = &sys->CGBWaveChannel;
@@ -220,7 +222,7 @@ void AGBNoise_UpdateSample(Console* sys)
     if (!sys->AGBSndEn.Psg4Running) return;
     // this gives a range of +8 to -7
     // checkme: i'm not 100% confident about the range here
-    if (!(sys->CGBNoiseChannel.Latched.LFSR & 1))
+    if (sys->CGBNoiseChannel.Latched.LFSR & 1)
         sys->AGBSamples[3] = ((sys->CGBNoiseChannel.Latched.Envelope.Vol)+1)>>1;
     else
         sys->AGBSamples[3] = ((-sys->CGBNoiseChannel.Latched.Envelope.Vol)+1)>>1;
@@ -230,16 +232,7 @@ void AGBNoise_Run(Console* sys, const timestamp now)
 {
     CGBSndNoise* n = &sys->CGBNoiseChannel;
 
-    bool shiftIn = (n->Latched.LFSR & 1);
-    n->Latched.LFSR >>= 1;
-    shiftIn ^= (n->Latched.LFSR & 1);
-    n->Latched.LFSR |= shiftIn<<14;
-
-    if (n->Regs.ShortLSFR)
-    {
-        n->Latched.LFSR &= ~0x40;
-        n->Latched.LFSR |= shiftIn<<6;
-    }
+    NoiseLFSR_Tick(&n->Latched.LFSR, n->Regs.ShortLSFR);
 
     AGBNoise_UpdateSample(sys);
 
@@ -485,7 +478,8 @@ void AGBSound_IOWrite(Console* sys, const u32 addr, u32 wrdata, const u32 mask, 
 
                 n->Latched.Envelope.Tick = n->Regs.Envelope.Pace;
                 n->Latched.Envelope.Vol = n->Regs.Envelope.StartVol;
-                n->Latched.LFSR = 0x7FFF;
+                // CHECKME: initial state seems to be 1 on 3DS in NDS mode, unsure how correct that actually is, and if it applies in gba mode as well?
+                n->Latched.LFSR = 0;
 
                 CGBSnd_StartChannel(sys, now, AGBNoise_CalcTimer(&sys->CGBNoiseChannel), 3);
             }

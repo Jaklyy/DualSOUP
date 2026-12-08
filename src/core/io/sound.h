@@ -72,7 +72,7 @@ typedef struct
 
     s16 CurSample;
 
-    u16 Noise_Cur;
+    u16 Noise_LFSR;
 
     u8 ADPCM_Data;
     s32 ADPCM_Sample;
@@ -113,6 +113,8 @@ typedef struct Console Console;
 u32 SoundChannel_IORead(Console* sys, const u32 addr);
 void SoundChannel_IOWrite(Console* sys, const u32 addr, const u32 val, const u32 mask, const timestamp now);
 void SoundCapture_CRWrite(Console* sys, const u8 val, const timestamp now, const u8 id);
+
+void NoiseLFSR_Tick(u16* lfsr, const bool shortLFSR);
 
 void SoundFIFO_Fill(Console* sys, const u32 val, const u8 id);
 void SoundFIFO_Sample(Console* sys, const u8 id, const timestamp now);

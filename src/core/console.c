@@ -778,8 +778,9 @@ void Console_UpdateInput(Console* sys, const u16 newButtonsAGB, const u16 newBut
             if (sys->InputIRQ[i].IRQEnable) Sched_AddEvent(sys, pollTs, (i == 0) ? Evt_IRQ7_Keypad : Evt_IRQ9_Keypad);
             if ((i == 0) && (sys->IE7 & (1<<IRQ_Keypad))) // ARM 7; IE must be set
             {
-                // keycnt can wake even without actually raising an irq.
-                // CHECKME: does this apply to NDS as well?
+                // keycnt can wake even gba/arm7 without actually raising an irq.
+                // CHECKME: does this apply to NDS sleep as well?
+                // TODO: apparently its inconsistent whether an irq will actually be raised when waking the console?
                 if (sys->A7ClkDisable) Bus7_A7Wake(sys, pollTs);
                 if (sys->AGBClkDisable) Sched_AddEvent(sys, pollTs, Evt_WakeSleep);
             }
