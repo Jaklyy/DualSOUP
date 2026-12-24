@@ -172,7 +172,7 @@ u32 SoundFIFO_Drain(Console* sys, SoundChannel* channel, u8 numbytes, const u8 n
     channel->FIFO_DrainPtr+=numbytes;
     channel->FIFO_DrainPtr &= 0x1F;
     channel->FIFO_Bytes-=numbytes;
-    if (channel->FIFO_Bytes <= 16)
+    if (channel->FIFO_Bytes <= 16 && channel->CR.Enable)
     {
         StartSoundDMA(sys, num, now+DSClk33(1));
     }
@@ -181,13 +181,15 @@ u32 SoundFIFO_Drain(Console* sys, SoundChannel* channel, u8 numbytes, const u8 n
 
 void SoundChannel_Disable(Console* sys, const u8 num, timestamp now)
 {
+    #if 0
     // disable dma
     sys->DMA7[num+DMA7_SoundBase].CR.Repeat = false;
     sys->DMA7[num+DMA7_SoundBase].CR.Enable = false;
     sys->DMA7[num+DMA7_SoundBase].Latched_NumWords = 0;
     sys->DMA7[num+DMA7_SoundBase].NumWords = 0;
-    sys->DMA7[num+DMA7_SoundBase].WriteCur = 0; // checkme?
-    sys->DMA7[num+DMA7_SoundBase].BurstMax = 0; // checkme?
+    sys->DMA7[num+DMA7_SoundBase].SubmitCur = 0; // checkme?
+    sys->DMA7[num+DMA7_SoundBase].SubmitMax = 0; // checkme?
+    #endif
     #if 0
     sys->TimersSound[num].NeedsUpdate = true;
     sys->TimersSound[num].BufferedRegs &= 0xFFFF; // checkme?

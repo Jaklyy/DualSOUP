@@ -54,7 +54,7 @@ inline timestamp DSClkAlign33(timestamp ts)
 
 void Sched_Dump(Console* sys)
 {
-    for (int i = 0; i < Evt_Max; i++)
+    for (int i = 0; i < Evt_MAX; i++)
     {
         if ((i % 3) == 0) printf("\n");
         printf("%02i: %02u %02u %016lX  ", i, sys->Sched.Next[i], sys->Sched.Prev[i], sys->Sched.Times[i]);
@@ -79,7 +79,7 @@ void Sched_Log(Console* sys)
 
 void Sched_Reset(Sched* sched)
 {
-    for (s32 i = 0; i < Evt_Max; i++)
+    for (s32 i = 0; i < Evt_MAX; i++)
     {
         sched->Times[i] = timestamp_max;
         sched->Next[i] = Evt_Invalid;
@@ -172,7 +172,7 @@ Core_Ret Sched_RunEvent(Console* sys)
     switch(evt)
     {
     case Evt_Null:
-    case Evt_Max:
+    case Evt_MAX:
     case Evt_Invalid:
     default:
         CrashSpectacularly("FATAL: INVALID SCHEDULER EVENT: %"PRIu8"\n", evt);
@@ -199,22 +199,48 @@ Core_Ret Sched_RunEvent(Console* sys)
     case Evt_IRQ7_Lid
      ... Evt_IRQ7_WiFi:     IF7_Set(sys, (evt - Evt_IRQ7_Lid + IRQ_LidOpen), now); break;
 
+    case Evt_DRQ9_Immediate0:   StartDMAImmediate(sys, now, 0, true); break;
+    case Evt_DRQ9_Immediate1:   StartDMAImmediate(sys, now, 1, true); break;
+    case Evt_DRQ9_Immediate2:   StartDMAImmediate(sys, now, 2, true); break;
+    case Evt_DRQ9_Immediate3:   StartDMAImmediate(sys, now, 3, true); break;
+    case Evt_DRQ9_VBlank:       StartDMA(sys, now, DMAStart_VBlank, true); break;
+    case Evt_DRQ9_HBlank:       StartDMA(sys, now, DMAStart_HBlank, true); break;
+    case Evt_DRQ9_Video:        StartDMA(sys, now, DMAStart_Video, true); break;
+    case Evt_DRQ9_DisplayFIFO:  StartDMA(sys, now, DMAStart_DisplayFIFO, true); break;
+    case Evt_DRQ9_NTRCard:      StartDMA(sys, now, DMAStart_NTRCard, true); break;
+    case Evt_DRQ9_AGBPak:       StartDMA(sys, now, DMAStart_AGBPakIRQ, true); break;
+    case Evt_DRQ9_3DFIFO:       StartDMA(sys, now, DMAStart_3DFIFO, true); break;
+
+    case Evt_DRQ7_Immediate0:   StartDMAImmediate(sys, now, 0, false); break;
+    case Evt_DRQ7_Immediate1:   StartDMAImmediate(sys, now, 1, false); break;
+    case Evt_DRQ7_Immediate2:   StartDMAImmediate(sys, now, 2, false); break;
+    case Evt_DRQ7_Immediate3:   StartDMAImmediate(sys, now, 3, false); break;
+    case Evt_DRQ7_VBlank:       StartDMA(sys, now, DMAStart_VBlank, false); break;
+    case Evt_DRQ7_NTRCard:      StartDMA(sys, now, DMAStart_NTRCard, false); break;
+    case Evt_DRQ7_HBlank:       StartDMA(sys, now, DMAStart_HBlank, false); break;
+    case Evt_DRQ7_WiFi:         StartDMA(sys, now, DMAStart_WiFiIRQ, false); break;
+    case Evt_DRQ7_AGBPak:       StartDMA(sys, now, DMAStart_AGBPakIRQ, false); break;
+    case Evt_DRQ7_AGBAudioA:    StartDMA(sys, now, DMAStart_AGBAudioA, false); break;
+    case Evt_DRQ7_AGBAudioB:    StartDMA(sys, now, DMAStart_AGBAudioB, false); break;
+    case Evt_DRQ7_Video:        StartDMA(sys, now, DMAStart_Video, false); break;
+
     case Evt_UpdateIRQ9:    IRQ9_Update(sys, now); break;
     case Evt_ARM9:          A946_Run(&sys->A946ES, now); break;
     case Evt_ARM9WBFill:    A946_WriteBufferFillRun(&sys->A946ES, now); break;
     case Evt_ARM9BIU:       A946_BIURun(&sys->A946ES, now); break;
 
-    case Evt_DMA90
-     ... Evt_DMA93:         DMA_Step(sys, evt-Evt_DMA90, now, true); break;
+    case Evt_DMA90Init
+     ... Evt_DMA93Init:     DMA9_InitChannel(sys, evt-Evt_DMA90Init, now); break;
+    case Evt_DMA90Activate
+     ... Evt_DMA93Activate: DMA9_ActivateChannel(sys, evt-Evt_DMA90Activate); break;
     case Evt_Timer90CR
      ... Evt_Timer93CR:     Timer_UpdateCR(sys, sys->Timers9, evt-Evt_Timer90CR, now, TimerType_9); break;
     case Evt_Timer90Run
      ... Evt_Timer93Run:    Timer_Run(sys, sys->Timers9, evt-Evt_Timer90Run, now, TimerType_9); break;
 
-    case Evt_BusReq9_DMA0
-     ... Evt_BusReq9_ARM9:  Bus_ReqSched(sys, evt-Evt_BusReq9_DMA0, now, true); break;
-    case Evt_Bus9CB:        Bus_RunCompCB(sys, now, true); break;
-    case Evt_Bus9:          Bus_RunComp(sys, now, true); break;
+    case Evt_AHBReq_DMA
+     ... Evt_AHBReq_ARM9:   AHB_RaiseReq(sys, evt-Evt_AHBReq_DMA, now); break;
+    case Evt_AHB9:          AHB_Step(sys, now); break;
     case Evt_Divider:       IO9_FinishDiv(sys); break;
     case Evt_Sqrt:          IO9_FinishSqrt(sys); break;
 
@@ -226,8 +252,7 @@ Core_Ret Sched_RunEvent(Console* sys)
     case Evt_ARM7InstrRead: A7TDMI_InstrReadActual(&sys->A7TDMI, now); break;
     case Evt_ARM7DataWrite: A7TDMI_DataWriteActual(&sys->A7TDMI, now); break;
 
-    case Evt_SCapDMA70
-     ... Evt_DMA73:         DMA_Step(sys, evt-Evt_SCapDMA70, now, false); break;
+    case Evt_DMA7:          DMA_Step(sys, now, false); break;
 
     case Evt_CGBSndAPUDIV:  AGBSnd_APUDivTick(sys, now); break;
     case Evt_CGBSnd1:       AGBPulse_Run(sys, now, 0); break;
@@ -247,8 +272,8 @@ Core_Ret Sched_RunEvent(Console* sys)
 
     case Evt_PakPrefetch:   GamePakROMPrefetcher_Run(sys, now); break;
 
-    case Evt_Bus7Comp:      Bus_RunComp(sys, now, false); break;
-    case Evt_Bus7Grant:     Bus_RunGrant(sys, now, false); break;
+    case Evt_Bus7Comp:      Bus7_RunComp(sys, now); break;
+    case Evt_Bus7Grant:     Bus7_RunGrant(sys, now); break;
 
     case Evt_SPI:           SPI_Finish(sys, now); break;
     case Evt_MixAudio:      AudioMixer_Sample(sys, now); break;

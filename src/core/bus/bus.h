@@ -1,5 +1,6 @@
 #pragma once
 #include "core/utils.h"
+#include "core/io/dma.h"
 
 
 typedef struct Console Console;
@@ -12,8 +13,6 @@ typedef enum : u8
     //Dev_MainRAM,
     Dev_WRAM9,
     Dev_WRAM7,
-    Dev_IO9,
-    Dev_IO7,
 
     // ya like vram?
     Dev_VRAM_A,
@@ -63,14 +62,7 @@ static_assert(Dev_Max < 32, "BUSYDEVICE BIT MASK TOO SMALL!!!");
 // note: actual IDs unknown
 typedef enum : u8 // bitfield
 {
-    MAN9_DMA0,
-    MAN9_DMA1,
-    MAN9_DMA2,
-    MAN9_DMA3,
-    MAN9_NDMA0,
-    MAN9_NDMA1,
-    MAN9_NDMA2,
-    MAN9_NDMA3,
+    MAN9_DMA,
     MAN9_ARM9,
     MAN9_MAX, // bus is idle (might be arm9 instead?)
     MAN9_A9EXTERNALWONKY = 29, // for debugger purposes; async load/stores
@@ -81,32 +73,7 @@ typedef enum : u8 // bitfield
 // note: actual IDs unknown
 typedef enum : u8 // bitfield
 {
-    MAN7_SCAPDMA0,
-    MAN7_SCAPDMA1,
-    MAN7_SNDDMA0,
-    MAN7_SNDDMA1,
-    MAN7_SNDDMA2,
-    MAN7_SNDDMA3,
-    MAN7_SNDDMA4,
-    MAN7_SNDDMA5,
-    MAN7_SNDDMA6,
-    MAN7_SNDDMA7,
-    MAN7_SNDDMA8,
-    MAN7_SNDDMA9,
-    MAN7_SNDDMAA,
-    MAN7_SNDDMAB,
-    MAN7_SNDDMAC,
-    MAN7_SNDDMAD,
-    MAN7_SNDDMAE,
-    MAN7_SNDDMAF,
-    MAN7_DMA0,
-    MAN7_DMA1,
-    MAN7_DMA2,
-    MAN7_DMA3,
-    MAN7_NDMA0,
-    MAN7_NDMA1,
-    MAN7_NDMA2,
-    MAN7_NDMA3,
+    MAN7_DMA,
     MAN7_ARM7,
     MAN7_MAX, // bus is idle (might be arm7 instead?)
 } Bus7_Managers;
@@ -167,7 +134,6 @@ typedef enum : u8
 {
     CB_None,
 
-
     CB9_BIU9InstrNormal,
     CB9_BIU9InstrStream,
     CB9_BIU9WriteBuffer,
@@ -175,21 +141,21 @@ typedef enum : u8
     CB9_BIU9DataStream,
     CB9_BIU9Idle,
 
-    CB9_DMARead,
-    CB9_DMAWrite,
-    CB9_DMABusy,
-    CB9_DMABusyCancellable,
-
+    CB9_DMA,
 
     CB7_7TDMIInstr,
     CB7_7TDMIData,
 
     CB7_DMARead,
+    CB7_DMAReadMAX = CB7_DMARead+DMA7_Max-1,
     CB7_DMAWrite,
+    CB7_DMAWriteMAX = CB7_DMAWrite+DMA7_Max-1,
     CB7_DMABusy,
+    CB7_DMABusyMAX = CB7_DMABusy+DMA7_Max-1,
+    CB7_DMAControllerBusy,
 } BusCallbacks;
 
-typedef struct
+typedef struct BusReq
 {
     alignas(16)
     //timestamp Time; // when request occurs
@@ -251,6 +217,20 @@ typedef struct
 
 } BusImpl;
 
+typedef struct
+{
+    // pipeline stage emulation
+    u32 RequestList;
+    BusReq Requests[MAN9_MAX];
+
+    BusReq Control;
+    BusReq Data;
+    Bus9_Managers HLock;
+    bool LockSched;
+
+    u32 RData;
+} AHBImpl;
+
 typedef enum : u8
 {
     MainRAM_None,
@@ -258,14 +238,7 @@ typedef enum : u8
     MainRAM_A7,
 } MainRAM_Buses;
 
-typedef enum : u8
-{
-    MRPrefetch_Off,
-    MRPrefetch_Starting,
-    MRPrefetch_Running,
-} MainRAM_Prefetch;
-
-//#define MRTURBOLOG
+#define MRTURBOLOG
 
 // MainRAM is a type of FCRAM.
 // gbatek lists the following chips as being used in retail DS models:
@@ -292,7 +265,7 @@ typedef struct
     bool IsReq9;
     bool IsReq7;
     bool BurstActive;
-    MainRAM_Prefetch Prefetch;
+    bool PrefetchActive;
     MainRAM_Buses CurReq;
     MainRAM_Buses Locked;
     // Internal control reg for the FCRAM chip on the NDS.
@@ -361,11 +334,11 @@ typedef struct
 } Bus_Breakpoint;
 
 enum NTRFCRAM : u8;
-void Bus9_Init(BusImpl* bus);
 void Bus7_Init(BusImpl* bus);
 void MainRAM_Init(Console* sys, enum NTRFCRAM fcramsize);
 
 void Bus_Reset(BusImpl* bus);
+void AHB_Reset(AHBImpl* ahb);
 
 // shared handlers
 void AddBusContention(Console* sys, const timestamp cur, const NTRAHB_Devices device);
@@ -373,13 +346,17 @@ void AddBusContention(Console* sys, const timestamp cur, const NTRAHB_Devices de
 // if the arm7 just woke up we may need to nudge the bus a little to make sure it handles its fetches now
 void Bus7_A7Wake(Console* sys, const timestamp now);
 // handlers
-void Bus_Req(Console* sys, const BusReq* req, const timestamp now, const bool a9);
-void Bus_ReqSched(Console* sys, const Bus9_Managers man, const timestamp now, const bool a9);
-void Bus_RunCompCB(Console* sys, timestamp now, const bool a9);
-void Bus_RunGrantCB(Console* sys, timestamp now, const bool a9);
-void Bus_RunComp(Console* sys, const timestamp now, const bool a9);
-void Bus_RunGrant(Console* sys, timestamp now, const bool a9);
-void Bus_TransferPostSetup(Console* sys, const u32 rdata, const bool isread, const timestamp end, const bool noprev, const bool a9);
+void Bus7_Req(Console* sys, const BusReq* req, const timestamp now);
+void Bus7_RunCompCB(Console* sys, timestamp now);
+void Bus7_RunGrantCB(Console* sys, timestamp now);
+void Bus7_RunComp(Console* sys, const timestamp now);
+void Bus7_RunGrant(Console* sys, timestamp now);
+void Bus7_FinishTransfer(Console* sys, const u32 rdata, const bool isread, const timestamp end, const bool noprev);
+
+void AHB_SchedReq(Console* sys, const BusReq* req, const timestamp now);
+void AHB_RaiseReq(Console* sys, const Bus9_Managers man, const timestamp now);
+void AHB_FinishTransfer(Console* sys, const u32 rdata, const bool read, const timestamp end);
+void AHB_Step(Console* sys, timestamp now);
 
 void MainRAM_TestKillBurst(Console* sys, timestamp now, bool a9);
 void MainRAM_Run(Console* sys, const timestamp now);

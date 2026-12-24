@@ -44,7 +44,7 @@ void A946_WriteBufferRun(ARM946ES* a946, const timestamp now)
         };
         wbuf->Seq = true;
         wbuf->Addr += 4;
-        Bus_Req(a946->ARM.Sys, &req, DSClkAlign33(now), true);
+        AHB_SchedReq(a946->ARM.Sys, &req, DSClkAlign33(now));
 
         // TODO: improve hacky burst logic; hw doesn't split bursts if it can help it.
         if (wbuf->Empty || (wbuf->FIFOEntry[wbuf->FIFODrainPtr].Flags == A946WB_Addr))
@@ -279,7 +279,7 @@ DSINT_BIURET A946_BIUData(ARM946ES* a946, timestamp now)
         default: unreachable();
     }
 
-    Bus_Req(a946->ARM.Sys, &req, DSClkAlign33(now), true);
+    AHB_SchedReq(a946->ARM.Sys, &req, DSClkAlign33(now));
     return DS_BIU946_INT_WE_DID_IT;
 }
 
@@ -341,7 +341,7 @@ void A946_BIURun(ARM946ES* a946, timestamp now)
             biu->BurstCur = A946BIUBurst_None;
         }
         else biu->InstrAddr += 4;
-        Bus_Req(a946->ARM.Sys, &req, DSClkAlign33(now), true);
+        AHB_SchedReq(a946->ARM.Sys, &req, DSClkAlign33(now));
     }
     else if (!biu->WBuffer.Empty)
     {

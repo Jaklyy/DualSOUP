@@ -356,7 +356,7 @@ Console* Console_Init(Console* sys, CoreCfg* cfg, void* aud)
     sys->GX3D.ProjectionMatrix = IdentityMatrix;
     sys->GX3D.TextureMatrix = IdentityMatrix;
 
-    Bus9_Init(&sys->Bus9);
+    AHB_Reset(&sys->AHB9);
     Bus7_Init(&sys->Bus7);
     MainRAM_Init(sys, cfg->SysCfg.NTRFCRAM);
 
@@ -547,7 +547,7 @@ void Console_Reset(Console* sys, timestamp now)
 
     GamePakBus_Reset(sys);
 
-    Bus_Reset(&sys->Bus9);
+    AHB_Reset(&sys->AHB9);
     Bus_Reset(&sys->Bus7);
     A946_Reset(&sys->A946ES, false /*unverified I guess?*/, true);
     A7TDMI_Reset(&sys->A7TDMI);

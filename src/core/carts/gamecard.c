@@ -422,6 +422,13 @@ void* GameCardMisc_ROMCommandHandler(Console* sys, const bool a9)
     return GameCardMisc_InvalidCmdHandler;
 }
 
+void CardBus_FinishCommand(Console* sys, timestamp cur, const bool a9)
+{
+    sys->GCROMCR[a9].Start = false;
+    if (sys->GCSPICR[a9].ROMDataReadyIRQ)
+        Sched_AddEvent(sys, cur, a9 ? Evt_IRQ9_NTRCardTranferComplete : Evt_IRQ7_NTRCardTranferComplete); // todo: delay?
+}
+
 void QueueNextTransfer(Console* sys, timestamp cur, const bool a9)
 {
     GameCard* card = &sys->GameCard;
@@ -444,15 +451,6 @@ void QueueNextTransfer(Console* sys, timestamp cur, const bool a9)
 
         Sched_AddEvent(sys, cur+DSClk33(transtime), Evt_CardROM);
     }
-    else
-    {
-        if (!sys->GCROMCR[a9].DataReady)
-        {
-            sys->GCROMCR[a9].Start = false;
-            if (sys->GCSPICR[a9].ROMDataReadyIRQ)
-                Sched_AddEvent(sys, cur, a9 ? Evt_IRQ9_NTRCardTranferComplete : Evt_IRQ7_NTRCardTranferComplete); // todo: delay?
-        }
-    }
 }
 
 u32 GameCard_ROMDataRead(Console* sys, timestamp cur, const bool a9)
@@ -466,12 +464,13 @@ u32 GameCard_ROMDataRead(Console* sys, timestamp cur, const bool a9)
         QueueNextTransfer(sys, cur, a9);
         sys->GCROMData[a9] = card->WordBuffer;
         card->Buffered = false;
-        StartDMA(sys, cur+DSClk33(1), DMAStart_NTRCard, a9); // checkme: delay?
+        Sched_AddEvent(sys, cur+DSClk33(1), a9 ? Evt_DRQ9_NTRCard : Evt_DRQ7_NTRCard); // checkme: delay?
     }
     else
     {
         sys->GCROMCR[a9].DataReady = false;
-        QueueNextTransfer(sys, cur, a9);
+        if (card->NumWords == 0)
+            CardBus_FinishCommand(sys, cur, a9);
     }
 
     return ret;
@@ -495,12 +494,12 @@ void GameCard_HandleSchedulingROM(Console* sys, timestamp now)
         {
             sys->GCROMData[a9] = data;
             sys->GCROMCR[a9].DataReady = true;
-            StartDMA(sys, now+DSClk33(1), DMAStart_NTRCard, a9); // checkme: delay?
+            Sched_AddEvent(sys, now+DSClk33(1), a9 ? Evt_DRQ9_NTRCard : Evt_DRQ7_NTRCard); // checkme: delay?
 
             QueueNextTransfer(sys, now, a9);
         }
     }
-    else QueueNextTransfer(sys, now, a9);
+    else CardBus_FinishCommand(sys, now, a9);
 }
 
 void GameCard_ROMCommandSubmit(Console* sys, timestamp cur, const bool a9)

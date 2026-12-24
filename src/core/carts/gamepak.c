@@ -707,7 +707,7 @@ bool GamePakROMPrefetcher_Drain(Console* sys, timestamp now)
         bus->waiting = false;
 #endif
         bus->PBuf_NumReq = 0xFF;
-        Bus_TransferPostSetup(sys, rdata, true, now, false, false);
+        Bus7_FinishTransfer(sys, rdata, true, now, false);
         return true;
     }
     return false;
@@ -818,7 +818,7 @@ void GamePakBus_ROMHandler(Console* sys, timestamp now, u8 waitstate, bool agb, 
         ns  = GamePak_WaitStates[0][a9 ? sys->ExtMemCR_9.GBAROMTimingsNS  : sys->ExtMemCR_7.GBAROMTimingsNS];
         seq = GamePak_WaitStates[1][a9 ? sys->ExtMemCR_9.GBAROMTimingsSeq : sys->ExtMemCR_7.GBAROMTimingsSeq];
     }
-    BusReq* req = (a9 ? &sys->Bus9.PipeFIFO[sys->Bus9.ReqActivePtr] : &sys->Bus7.PipeFIFO[sys->Bus7.ReqActivePtr]);
+    BusReq* req = (a9 ? &sys->AHB9.Data : &sys->Bus7.PipeFIFO[sys->Bus7.ReqActivePtr]);
     BusGamePak* bus = &sys->BusGP;
     GamePak* pak = &sys->GamePak;
 
@@ -992,7 +992,8 @@ void GamePakBus_ROMHandler(Console* sys, timestamp now, u8 waitstate, bool agb, 
                 rdata |= rdata >> 16; // rdata is in the high portion after earlier rotate
         }
     }
-    Bus_TransferPostSetup(sys, rdata, !req->Write, now, false, a9);
+    if (a9) AHB_FinishTransfer(sys, rdata, !req->Write, now);
+    else Bus7_FinishTransfer(sys, rdata, !req->Write, now, false);
 }
 
 void GamePakBus_RAMHandler(Console* sys, timestamp now, bool agb, bool a9)
@@ -1001,7 +1002,7 @@ void GamePakBus_RAMHandler(Console* sys, timestamp now, bool agb, bool a9)
     if (agb) ns = GamePak_WaitStates[2][sys->ExtMemCR_AGB.PakRAMTimings];
     else     ns = GamePak_WaitStates[0][a9 ? sys->ExtMemCR_9.GBARAMTimings : sys->ExtMemCR_7.GBARAMTimings];
 
-    BusReq* req = (a9 ? &sys->Bus9.PipeFIFO[sys->Bus9.ReqActivePtr] : &sys->Bus7.PipeFIFO[sys->Bus7.ReqActivePtr]);
+    BusReq* req = (a9 ? &sys->AHB9.Data : &sys->Bus7.PipeFIFO[sys->Bus7.ReqActivePtr]);
     BusGamePak* bus = &sys->BusGP;
     GamePak* pak = &sys->GamePak;
 
@@ -1060,5 +1061,6 @@ void GamePakBus_RAMHandler(Console* sys, timestamp now, bool agb, bool a9)
         }
         now += DSClkSys(ns, agb);
     }
-    Bus_TransferPostSetup(sys, rdata, !req->Write, now, false, a9);
+    if (a9) AHB_FinishTransfer(sys, rdata, !req->Write, now);
+    else Bus7_FinishTransfer(sys, rdata, !req->Write, now, false);
 }

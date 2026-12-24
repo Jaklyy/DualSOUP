@@ -426,7 +426,7 @@ void DebugGui_Sched(DebugGui* dgui, Console* sys)
                 ImGui_TableHeadersRow();
 
                 Sched* sched = &sys->Sched;
-                for (Scheduler_Events evt = 0; evt < Evt_Max; evt++)
+                for (Scheduler_Events evt = 0; evt < Evt_MAX; evt++)
                 {
                     ImGui_TableNextRow();
                     ImGui_TableNextColumn();

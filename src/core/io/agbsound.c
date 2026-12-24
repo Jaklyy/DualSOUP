@@ -277,7 +277,7 @@ void AGBSndDMA_Sample(Console* sys, const u8 id, const timestamp now, const bool
         // if bit 2 is clear then it needs to be filled
         if (!((sys->AGBSndFIFOFillPtr[b] - sys->AGBSndFIFODrainPtr[b]) & (0b100*4)))
         {
-            StartDMA(sys, now, b ? DMAStart_AGBAudioB : DMAStart_AGBAudioA, false);
+            Sched_AddEvent(sys, now, b ? Evt_DRQ7_AGBAudioB : Evt_DRQ7_AGBAudioA); // checkme: delay?
         }
     }
 }

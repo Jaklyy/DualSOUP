@@ -35,9 +35,16 @@ bool Bus_DebugBreak(Console* sys, timestamp now, Bus_Breakpoint bkptlist[const B
     return false;
 }
 
-void Bus9_Init(BusImpl* bus)
+void AHB_Reset(AHBImpl* ahb)
 {
-    bus->PipeCycles = DSClk33(1);
+    BusReq stub = {.Lock = false, .Man9 = MAN_NONE, .Type = HTRANS_IDLE};
+
+    ahb->HLock = MAN_NONE;
+    ahb->Control = stub;
+    ahb->Data = stub;
+    ahb->RequestList = 0;
+    ahb->LockSched = false;
+    ahb->RData = 0; // checkme?
 }
 
 void Bus7_Init(BusImpl* bus)
@@ -116,7 +123,7 @@ bool MainRAM_KillBurst(Console* sys, timestamp now)
             Sched_AddEvent(sys, now, Evt_MainRAM);
         }
         mr->BurstLimitTs = timestamp_max;
-        mr->Prefetch = MRPrefetch_Off;
+        mr->PrefetchActive = false;
         mr->LastFetchTs = now;
         mr->BurstActive = false;
         mr->CurReq = MainRAM_None;
@@ -169,7 +176,7 @@ void MainRAM_Run(Console* sys, timestamp now)
 
     if (grant == MainRAM_None) { MainRAM_KillBurst(sys, now); return; }
 
-    BusReq* r = ((grant == MainRAM_A9) ? (&sys->Bus9.PipeFIFO[sys->Bus9.ReqActivePtr])
+    BusReq* r = ((grant == MainRAM_A9) ? (&sys->AHB9.Data)
                                        : (&sys->Bus7.PipeFIFO[sys->Bus7.ReqActivePtr]));
     AHB_HSIZE size = r->Size;
     u32 addr = (r->Addr >> size) << size; // make sure addr is aligned for word fetches
@@ -184,11 +191,6 @@ void MainRAM_Run(Console* sys, timestamp now)
     nseq |= (addr <= mr->PrevAddr); // this is part of a really stupid theory i have on how dma bursts work
     nseq |= (grant != mr->CurReq); // split burst if switching which bus has grant
     nseq |= (now > mr->BurstLimitTs); // TODO: this should probably be regardless of an access occuring
-
-    // this is presumably enforced by the SoC main ram interface?
-    // so im not sure if it actually uses the address signaled on the bus, or if it latches it internally somehow?
-    // this may or may not actually matter?
-    nseq |= (mr->WeirdStart && !nseq && !(addr & 0x1E));
 
     if (nseq && MainRAM_KillBurst(sys, now)) return;
     mr->PrevWrite = write;
@@ -229,6 +231,7 @@ void MainRAM_Run(Console* sys, timestamp now)
     }
 #endif
 
+    bool kill = false;
     u32 rdata;
     if (write)
     {
@@ -240,7 +243,7 @@ void MainRAM_Run(Console* sys, timestamp now)
 #endif
             MaskedWrite(sys->MainRAM.b16[mr->AddrLatch], wrdata, 0xFF << ((addr & 1)*8));
             now += DSClk33(3); // takes longer for some reason
-            //MainRAM_KillBurst(sys, now - DSClk33(1)); // CHECKME: it takes less time for it to cooldown, so i assume it does it early somehow??
+            kill = true; // CHECKME: it takes less time for it to cooldown, so i assume it does it early somehow??
         }
         else
         {
@@ -261,44 +264,47 @@ void MainRAM_Run(Console* sys, timestamp now)
         {
             if (nseq)
                 now += DSClk33(4);
-            else if (mr->Prefetch != MRPrefetch_Starting)
+            else
                 now += DSClk33(0);
-            else // the first sequential of a 16 dma burst has a waitstate, probably the prefetcher's fault...?
-                now += DSClk33(1);
 
             rdata |= rdata << 16; // duplicate data onto both halves of word
         }
         else // 32 bit; do another fetch for high bytes
         {
             MRStepAddr
-            // TODO: i forgot until recently that main ram read prefetching only kicks in after the first *sequential* read
-            // this may have more implications on the way main ram is modelled
             if (nseq)
                 now += DSClk33(5);
-            else if ((mr->Prefetch == MRPrefetch_Running) && (now > mr->LastFetchTs)) // questionably emulate read prefetching
+            else if (mr->PrefetchActive && (now > mr->LastFetchTs)) // questionably emulate read prefetching
                 now += DSClk33(0);
             else
                 now += DSClk33(1);
             rdata |= sys->MainRAM.b16[mr->AddrLatch] << 16;
         }
-        if (nseq && (grant == MainRAM_A9)) mr->Prefetch = MRPrefetch_Starting; // bug that seemingly only impacts arm9 side??? (TODO: somehow the post latency on a 4 len dma from mr -> vram is less and i assume its this to blame..?)
-        else mr->Prefetch = MRPrefetch_Running;
+        mr->PrefetchActive = true;
+
+        // this is presumably enforced by the SoC main ram interface?
+        // so im not sure if it actually uses the address signaled on the bus, or if it latches it internally somehow?
+        // this may or may not actually matter?
+        if (mr->WeirdStart && ((mr->AddrLatch & 0xF) == 0xF))
+            kill = true;
     }
 
     mr->LastFetchTs = now + DSClk33(1);
 
 #ifdef MRTURBOLOG
-    mr->REQLOG[mr->REQLOGPTR++] = ((grant == MainRAM_A9) ? (sys->Bus9.PipeFIFO[sys->Bus9.ReqActivePtr])
+    mr->REQLOG[mr->REQLOGPTR++] = ((grant == MainRAM_A9) ? (sys->AHB9.Data)
                                                          : (sys->Bus7.PipeFIFO[sys->Bus7.ReqActivePtr]));\
     mr->REQLOGPTR %= countof(mr->REQLOG);
 #endif
 
-    Bus_TransferPostSetup(sys, rdata, !write, now, false, (grant == MainRAM_A9));
+    if (grant == MainRAM_A9) AHB_FinishTransfer(sys, rdata, !write, now);
+    else Bus7_FinishTransfer(sys, rdata, !write, now, false);
 
     if (grant == MainRAM_A9) mr->IsReq9 = false;
     else                     mr->IsReq7 = false;
 
-    return Sched_AddEvent(sys, mr->BurstLimitTs, Evt_MainRAM);
+    if (kill) MainRAM_KillBurst(sys, mr->LastFetchTs);
+    else Sched_AddEvent(sys, mr->BurstLimitTs, Evt_MainRAM);
 }
 #undef MRStepAddr
 
@@ -676,7 +682,7 @@ void Bus9_Read(Console* sys, BusReq* req, timestamp now)
         // checkme: does all of IO have write contention at the same time?
         // checkme: does all of IO have the exact same timings?
         // checkme: contention would be first here, yes?
-        return Sched_AddEvent(sys, now + BusContention(sys, now, Dev_IO9), Evt_IO9); // io is in a separate event for simplicity's sake
+        return Sched_AddEvent(sys, now, Evt_IO9); // io is in a separate event for simplicity's sake
 
     case 0x05: // 2D GPU Palette
         // TODO: 2d gpu contention timings
@@ -743,7 +749,7 @@ void Bus9_Read(Console* sys, BusReq* req, timestamp now)
         break;
     }
 
-    Bus_TransferPostSetup(sys, rdata, true, now, false, true);
+    AHB_FinishTransfer(sys, rdata, true, now);
 }
 
 void Bus9_Write(Console* sys, BusReq* req, timestamp now)
@@ -753,10 +759,6 @@ void Bus9_Write(Console* sys, BusReq* req, timestamp now)
     const AHB_HSIZE size = req->Size;
     const u32 width = 8<<size;
     const u32 mask = MakeWriteMask(addr, size);
-
-    // disgusting hack
-    if (req->Man9 >= MAN9_DMA0 && req->Man9 <= MAN9_NDMA3)
-        req->WrData = sys->DMA9[req->Man9-MAN9_DMA0].RData;
 
     const u32 wrdata = req->WrData;
     // checkme: are there any devices on the bus with weird handling of addr misalignment or weird access widths?
@@ -853,7 +855,7 @@ void Bus9_Write(Console* sys, BusReq* req, timestamp now)
         break;
     }
 
-    Bus_TransferPostSetup(sys, 0, false, now, false, true);
+    AHB_FinishTransfer(sys, 0, false, now);
 }
 
 void Bus7_AGBDecodeRead(Console* sys, BusReq* req, const u32 addr, const u32 width, const AHB_HSIZE size, timestamp now)
@@ -935,7 +937,7 @@ void Bus7_AGBDecodeRead(Console* sys, BusReq* req, const u32 addr, const u32 wid
         return GamePakBus_RAMHandler(sys, now, true, false);
     }
 
-    Bus_TransferPostSetup(sys, rdata, true, now, false, false);
+    Bus7_FinishTransfer(sys, rdata, true, now, false);
 }
 
 void Bus7_NTRDecodeRead(Console* sys, BusReq* req, const u32 addr, const u32 width, const u32 size, timestamp now)
@@ -991,7 +993,7 @@ void Bus7_NTRDecodeRead(Console* sys, BusReq* req, const u32 addr, const u32 wid
         break;
 
     case 0x040: // Memory Mapped IO
-        return Sched_AddEvent(sys, now + BusContention(sys, now, Dev_IO7), Evt_IO7); // io is in a separate event for simplicity's sake
+        return Sched_AddEvent(sys, now, Evt_IO7); // io is in a separate event for simplicity's sake
 
     case 0x048: // WiFi
         WiFi_Read(sys, &rdata, &now, addr, size); break;
@@ -1006,7 +1008,7 @@ void Bus7_NTRDecodeRead(Console* sys, BusReq* req, const u32 addr, const u32 wid
         return GamePakBus_RAMHandler(sys, now, false, false);
     }
 
-    Bus_TransferPostSetup(sys, rdata, true, now, false, false);
+    Bus7_FinishTransfer(sys, rdata, true, now, false);
 }
 
 void Bus7_AGBDecodeWrite(Console* sys, BusReq* req, const u32 addr, const u32 mask, const AHB_HSIZE size, u32 width, timestamp now)
@@ -1060,7 +1062,7 @@ void Bus7_AGBDecodeWrite(Console* sys, BusReq* req, const u32 addr, const u32 ma
         break;
     }
 
-    Bus_TransferPostSetup(sys, 0, false, now, false, false);
+    Bus7_FinishTransfer(sys, 0, false, now, false);
 }
 
 void Bus7_NTRDecodeWrite(Console* sys, BusReq* req, const u32 addr, const u32 mask, const AHB_HSIZE size [[maybe_unused]], const u32 width, timestamp now)
@@ -1110,7 +1112,7 @@ void Bus7_NTRDecodeWrite(Console* sys, BusReq* req, const u32 addr, const u32 ma
         break;
     }
 
-    Bus_TransferPostSetup(sys, 0, false, now, false, false);
+    Bus7_FinishTransfer(sys, 0, false, now, false);
 }
 
 void Bus7_Read(Console* sys, BusReq* req, timestamp now)
@@ -1142,8 +1144,8 @@ void Bus7_Write(Console* sys, BusReq* req, timestamp now)
     const u32 mask = MakeWriteMask(addr, size);
 
     // disgusting hack
-    if (req->Man7 >= MAN7_SCAPDMA0 && req->Man7 <= MAN7_NDMA3)
-        req->WrData = sys->DMA7[req->Man7-MAN7_SCAPDMA0].RData;
+    if (req->Man7 == MAN7_DMA)
+        req->WrData = sys->DMA7[(req->CB-CB7_DMARead) % DMA7_Max].RData;
 
     sys->Bus7.ReadBus = req->WrData; // update open bus value for gba mode
 
@@ -1203,59 +1205,36 @@ void Bus7_A7Wake(Console* sys, const timestamp now)
     }
 }
 
-void Bus_Req(Console* sys, const BusReq* req, const timestamp now, const bool a9)
+void Bus7_Req(Console* sys, const BusReq* req, const timestamp now)
 {
-    BusImpl* bus = (a9 ? &sys->Bus9 : &sys->Bus7);
+    BusImpl* bus = &sys->Bus7;
 
-    if (!a9)
+    if (bus->ReqList & ((typeof(bus->ReqList))1 << req->Man))
     {
-        if (bus->ReqList & ((typeof(bus->ReqList))1 << req->Man))
-        {
-            Sched_AddEvent(sys, now, Evt_DebugBreak);
-            LogPrint(LOG_ALWAYS, "BUS REQ OVERWRITE!!!!! %i %"PRIu8"\n", a9, req->Man);
-        }
-        bus->ReqList |= ((typeof(bus->ReqList))1 << req->Man);
+        Sched_AddEvent(sys, now, Evt_DebugBreak);
+        LogPrint(LOG_ALWAYS, "BUS REQ OVERWRITE!!!!! %"PRIu8" %i %i\n", req->Man, req->CB, bus->Reqs[req->Man].CB);
     }
+    bus->ReqList |= ((typeof(bus->ReqList))1 << req->Man);
     bus->Reqs[req->Man] = *req;
 
     if (!bus->LockSched)
     {
         bus->LockSched = true;
-        Sched_AddEventIfEarlier(sys, now, a9 ? Evt_Bus9 : Evt_Bus7Comp);
-    }
-
-    if (a9) Sched_AddEventIfEarlier(sys, now+DSClkSys(1, sys->AGB), Evt_BusReq9_DMA0+req->Man9);
-}
-
-void Bus_ReqSched(Console* sys, const Bus9_Managers man, const timestamp now, const bool a9)
-{
-    BusImpl* bus = (a9 ? &sys->Bus9 : &sys->Bus7);
-
-    if (bus->ReqList & ((typeof(bus->ReqList))1 << man))
-    {
-        Sched_AddEvent(sys, now, Evt_DebugBreak);
-        LogPrint(LOG_ALWAYS, "BUS REQ OVERWRITE!!!!! %i %"PRIu8"\n", a9, man);
-    }
-    bus->ReqList |= ((typeof(bus->ReqList))1 << man);
-
-    if (!bus->LockSched)
-    {
-        bus->LockSched = true;
-        Sched_AddEventIfEarlier(sys, now, Evt_Bus9);
+        Sched_AddEventIfEarlier(sys, now, Evt_Bus7Comp);
     }
 }
 
-void Bus_TransferPostSetup(Console* sys, const u32 rdata, const bool isread, const timestamp end, const bool noprev, const bool a9)
+void Bus7_FinishTransfer(Console* sys, const u32 rdata, const bool isread, const timestamp end, const bool noprev)
 {
-    BusImpl* bus = (a9 ? &sys->Bus9 : &sys->Bus7);
+    BusImpl* bus = &sys->Bus7;
     if (isread) bus->ReadBus = rdata;
     bus->NoPrev = noprev;
-    Sched_AddEvent(sys, end+DSClkSys(1, sys->AGB), a9 ? Evt_Bus9 : Evt_Bus7Comp);
+    Sched_AddEvent(sys, end+DSClkSys(1, sys->AGB), Evt_Bus7Comp);
 }
 
-void Bus_RunCompCB(Console* sys, timestamp now, const bool a9)
+void Bus7_RunCompCB(Console* sys, timestamp now)
 {
-    BusImpl* bus = (a9 ? &sys->Bus9 : &sys->Bus7);
+    BusImpl* bus = &sys->Bus7;
 
 #if 0
     if (a9 && bus->ComplMan == MAN9_DMA0 && bus->GrantMan == MAN9_DMA0) printf("COMP + GRANT %lu\n", now);
@@ -1268,37 +1247,36 @@ void Bus_RunCompCB(Console* sys, timestamp now, const bool a9)
     switch(bus->ComplCB)
     {
     case CB_None: break;
-    case CB9_BIU9InstrNormal ... CB9_BIU9Idle: A946_BIUCompPost(&sys->A946ES, now, bus->ComplRead, bus->ComplCB); break;
-    case CB9_DMARead ... CB9_DMABusyCancellable: DMA_CompPost(sys, now, bus->ComplMan-MAN9_DMA0, bus->ComplCB-CB9_DMARead, true); break;
+    case CB9_BIU9InstrNormal ... CB9_BIU9Idle:
+    case CB9_DMA: unreachable();
     case CB7_7TDMIData: A7TDMI_DataPost(&sys->A7TDMI, now, bus->ComplRead); break;
     case CB7_7TDMIInstr: A7TDMI_InstrReadPost(&sys->A7TDMI, now, bus->ComplRead); break;
-    case CB7_DMARead ... CB7_DMABusy: DMA_CompPost(sys, now, bus->ComplMan-MAN7_SCAPDMA0, bus->ComplCB-CB7_DMARead, false); break;
+    case CB7_DMARead ... CB7_DMABusyMAX: DMA_CompPost(sys, now, (bus->ComplCB-CB7_DMARead) % DMA7_Max, (bus->ComplCB-CB7_DMARead) / DMA7_Max, false); break;
+    case CB7_DMAControllerBusy: break;
     }
-
-    if (a9) Bus_RunGrantCB(sys, now, a9);
 }
 
-void Bus_RunGrantCB(Console* sys, timestamp now, const bool a9)
+void Bus7_RunGrantCB(Console* sys, timestamp now)
 {
-    BusImpl* bus = (a9 ? &sys->Bus9 : &sys->Bus7);
+    BusImpl* bus = &sys->Bus7;
 
     // arbitration grant
     switch(bus->GrantCB)
     {
     case CB_None: break;
-    case CB9_BIU9InstrNormal ... CB9_BIU9Idle: A946_BIUSubmPost(&sys->A946ES, now); break;
-    case CB9_DMARead ... CB9_DMABusyCancellable: DMA_Step(sys, bus->GrantMan-MAN9_DMA0, now, true); break;
+    case CB9_BIU9InstrNormal ... CB9_BIU9Idle:
+    case CB9_DMA: unreachable();
     case CB7_7TDMIData: break;
     case CB7_7TDMIInstr: break;
-    case CB7_DMARead ... CB7_DMABusy: DMA_Step(sys, bus->GrantMan-MAN7_SCAPDMA0, now, false); break;
+    case CB7_DMARead ... CB7_DMAControllerBusy: DMA_Step(sys, now, false); break;
     }
 }
 
-#define reqlista7deny (((a9 || !sys->A7ClkDisable) ? u32_max : ~(1<<MAN7_ARM7)) & bus->ReqList) // speculative method of implementing arm7 halt
+#define reqlista7deny (((!sys->A7ClkDisable) ? u32_max : ~(1<<MAN7_ARM7)) & bus->ReqList) // speculative method of implementing arm7 halt
 
-void Bus_RunComp(Console* sys, timestamp now, const bool a9)
+void Bus7_RunComp(Console* sys, timestamp now)
 {
-    BusImpl* bus = (a9 ? &sys->Bus9 : &sys->Bus7);
+    BusImpl* bus = &sys->Bus7;
     bus->ComplRead = bus->ReadBus;
     bus->ComplCB = CB_None;
     bus->ComplMan = MAN_NONE;
@@ -1315,17 +1293,11 @@ void Bus_RunComp(Console* sys, timestamp now, const bool a9)
         bus->ComplCB = reqold->CB;
         bus->ComplLoad = !reqold->Write;
 
-        if (a9 && mandebug == MAN9_ARM9)
-        {
-            if ((bus->ComplCB != CB9_BIU9InstrNormal) && (bus->ComplCB != CB9_BIU9DataNormal))
-                mandebug = MAN9_A9EXTERNALWONKY;
-        }
-        Bus_DebugBreak(sys, now, a9 ? sys->Bus9_Watch : sys->Bus7_Watch, a9 ? sys->Bus9_NumWatch : sys->Bus7_NumWatch, reqold->Addr, reqold->Size, reqold->Write, mandebug, (reqold->Write ? reqold->WrData : bus->ComplRead));
+        Bus_DebugBreak(sys, now, sys->Bus7_Watch, sys->Bus7_NumWatch, reqold->Addr, reqold->Size, reqold->Write, mandebug, (reqold->Write ? reqold->WrData : bus->ComplRead));
 
         len = now - bus->PipeExitTs[bus->ReqActivePtr];
         // hack for dma
-        if (reqold->CB == CB9_DMARead) DMA_RDataHack(sys, bus->GrantMan-MAN9_DMA0, true, bus->ReadBus, len);
-        if (reqold->CB == CB7_DMARead) DMA_RDataHack(sys, bus->GrantMan-MAN7_SCAPDMA0, false, bus->ReadBus, len);
+        if (reqold->CB >= CB7_DMARead && reqold->CB <= CB7_DMAReadMAX) DMA_RDataHack(sys, reqold->CB-CB7_DMARead, false, bus->ReadBus, len);
         if (len > DSClkSys(1, sys->AGB))
         {
             for (size_t i = 0; i < countof(bus->PipeExitTs); i++)
@@ -1333,21 +1305,16 @@ void Bus_RunComp(Console* sys, timestamp now, const bool a9)
         }
     }
 
-    if (a9) Bus_RunGrant(sys, now, a9);
-    else
-    {
-        Bus_RunCompCB(sys, now, a9);
-        Sched_AddEvent(sys, now, Evt_Bus7Grant);
-    }
+    Bus7_RunCompCB(sys, now);
+    Sched_AddEvent(sys, now, Evt_Bus7Grant);
 }
 
-void Bus_RunGrant(Console* sys, timestamp now, const bool a9)
+void Bus7_RunGrant(Console* sys, timestamp now)
 {
-    BusImpl* bus = (a9 ? &sys->Bus9 : &sys->Bus7);
+    BusImpl* bus = &sys->Bus7;
     bus->GrantCB = CB_None;
     bus->GrantMan = MAN_NONE;
     // arbitrate next req
-    retry:
     if (reqlista7deny)
     {
         u8 manager;
@@ -1363,13 +1330,6 @@ void Bus_RunGrant(Console* sys, timestamp now, const bool a9)
         }
 
         bus->ReqList &= ~(1<<manager); // clear req list
-
-        // hack for dma busy cycles; i suspect it drops hreq if any waitstates occur??
-        if (a9 && (bus->Reqs[manager].CB == CB9_DMABusyCancellable) && sys->DMA9[manager-MAN9_DMA0].AnyReadHadWaitstates)
-        {
-            DMA9_CancelBusyHack(sys, manager-MAN9_DMA0);
-            goto retry;
-        }
 
         // put entry into fifo
         bus->PipeFIFO[bus->FIFOFillPtr] = bus->Reqs[manager];
@@ -1391,13 +1351,7 @@ void Bus_RunGrant(Console* sys, timestamp now, const bool a9)
     }
     nvm:
 
-    if (!a9) Bus_RunGrantCB(sys, now, a9);
-    else if (bus->ComplCB != CB_None || bus->GrantCB != CB_None)
-    {
-        if (bus->CBDIRTY) CrashSpectacularly("CBDIRTY SETTTTTTTTTTT!!!!!!!!!!!!!!\n");
-        bus->CBDIRTY = true;
-        Sched_AddEvent(sys, now, Evt_Bus9CB);
-    }
+    Bus7_RunGrantCB(sys, now);
 
     // try to run next access
     BusReq* req = &bus->PipeFIFO[bus->FIFODrainPtr];
@@ -1419,35 +1373,32 @@ void Bus_RunGrant(Console* sys, timestamp now, const bool a9)
             if (req->Man != bus->ComplMan) req->Type = HTRANS_NONSEQ; // note: this should technically be enforced by the manager
 
             // split bursts on nonsequential access
-            if (req->Type == HTRANS_NONSEQ) a9 ? Bus9_KillBursts(sys, now) : Bus7_KillBursts(sys, now);
+            if (req->Type == HTRANS_NONSEQ) Bus7_KillBursts(sys, now);
             // its time; begin transfer!
-            if (req->Write) a9 ? Bus9_Write(sys, req, now) : Bus7_Write(sys, req, now);
-            else            a9 ? Bus9_Read(sys, req, now)  : Bus7_Read(sys, req, now);
+            if (req->Write) Bus7_Write(sys, req, now);
+            else            Bus7_Read(sys, req, now);
             return; // rest of logic is for handling idle/busy cycles
         }
         else if (req->Type == HTRANS_BUSY)
         {
-            if (req->Man != bus->ComplMan) a9 ? Bus9_KillBursts(sys, now) : Bus7_KillBursts(sys, now); // HACK
-            if (a9) Bus9_Busy(sys, now);
-            else    Bus7_Busy(sys, now);
+            if (req->Man != bus->ComplMan) Bus7_KillBursts(sys, now); // HACK
+            Bus7_Busy(sys, now);
         }
         else
         {
             // explicit idle transfer
-            if (a9) Bus9_Idle(sys, now);
-            else    Bus7_Idle(sys, now);
+            Bus7_Idle(sys, now);
         }
-        Bus_TransferPostSetup(sys, 0, false, now, false, a9);
+        Bus7_FinishTransfer(sys, 0, false, now, false);
         return;
     }
 
     // nothing running; implied idle transfer
     if (!bus->NoPrev) // if previous req was not an implied idle transfer, run one
     {
-        if (a9) Bus9_Idle(sys, now);
-        else    Bus7_Idle(sys, now);
+        Bus7_Idle(sys, now);
 
-        Bus_TransferPostSetup(sys, 0, false, now, true, a9);
+        Bus7_FinishTransfer(sys, 0, false, now, true);
         return;
     }
 
@@ -1469,5 +1420,137 @@ void Bus_RunGrant(Console* sys, timestamp now, const bool a9)
         return; // nothing to do; ahb go nini
     }
 
-    Sched_AddEvent(sys, new, a9 ? Evt_Bus9 : Evt_Bus7Comp);
+    Sched_AddEvent(sys, new, Evt_Bus7Comp);
+}
+
+void AHB_SchedReq(Console* sys, const BusReq* req, const timestamp now)
+{
+    AHBImpl* ahb = &sys->AHB9;
+
+    if (ahb->RequestList & ((typeof(ahb->RequestList))1 << req->Man) || Sched_CheckEventScheduled(sys, Evt_AHBReq_DMA + req->Man))
+    {
+        Sched_AddEvent(sys, now, Evt_DebugBreak);
+        LogPrint(LOG_ALWAYS, "BUS REQ OVERWRITE!!!!! %"PRIu8" %i %i\n", req->Man, req->CB, ahb->Requests[req->Man].CB);
+    }
+    ahb->Requests[req->Man] = *req;
+
+    Sched_AddEvent(sys, now+DSClk33(1), Evt_AHBReq_DMA + req->Man);
+}
+
+void AHB_RaiseReq(Console* sys, const Bus9_Managers man, const timestamp now)
+{
+    AHBImpl* ahb = &sys->AHB9;
+
+    ahb->RequestList |= ((typeof(ahb->RequestList))1 << man);
+
+    if (!ahb->LockSched)
+    {
+        ahb->LockSched = true;
+        Sched_AddEventIfEarlier(sys, now, Evt_AHB9);
+    }
+}
+
+void AHB_FinishTransfer(Console* sys, const u32 rdata, const bool read, const timestamp end)
+{
+    if (read) sys->AHB9.RData = rdata;
+    Sched_AddEvent(sys, end+DSClk33(1), Evt_AHB9);
+}
+
+// ahb steps once every HREADY (when the memory accessed completes its transaction)
+void AHB_Step(Console* sys, timestamp now)
+{
+    AHBImpl* ahb = &sys->AHB9;
+
+    // completion of prior data stage
+    switch(ahb->Data.CB)
+    {
+    case CB9_BIU9InstrNormal ... CB9_BIU9Idle: A946_BIUCompPost(&sys->A946ES, now, ahb->RData, ahb->Data.CB); break;
+    case CB9_DMA: DMA9_DataCB(sys, &ahb->Data, ahb->RData, now); break;
+    default: break;
+    }
+
+    // completion of control stage
+    switch(ahb->Control.CB)
+    {
+    case CB9_BIU9InstrNormal ... CB9_BIU9Idle: break;
+    case CB9_DMA: DMA9_SubmitControl(sys, &ahb->Control, now); break;
+    default: break;
+    }
+    if (ahb->Data.Man9 != ahb->Control.Man9) Bus9_KillBursts(sys, now); // this is kinda sorta a hack?
+    ahb->Data = ahb->Control;
+
+    bool needResched = false;
+    // begin next data stage
+    switch(ahb->Data.Type)
+    {
+    case HTRANS_IDLE: Bus9_Idle(sys, now); needResched = true; break;
+    case HTRANS_BUSY: Bus9_Busy(sys, now); needResched = true; break;
+    case HTRANS_NONSEQ: Bus9_KillBursts(sys, now); [[fallthrough]];
+    case HTRANS_SEQ:
+    {
+        if (ahb->Data.Write)
+            Bus9_Write(sys, &ahb->Data, now);
+        else
+            Bus9_Read(sys, &ahb->Data, now);
+        break;
+    }
+    }
+
+    redo:
+    if (ahb->RequestList)
+    {
+        Bus9_Managers manager;
+        // arbitration
+        if (ahb->HLock == MAN_NONE) // not locked
+        {
+            manager = stdc_trailing_zeros(ahb->RequestList);
+        }
+        else
+        {
+            manager = ahb->HLock; // locked, manager cannot be changed
+
+            if (!(ahb->RequestList & (1<<manager))) // make sure it's actually trying to do a transfer
+            {
+                // assume its holding lock with idle transfers
+                ahb->Control = (BusReq) {
+                    .Lock = true,
+                    .Man9 = ahb->HLock,
+                    .Type = HTRANS_IDLE,
+                };
+
+                goto reqSkip;
+            }
+        }
+
+        ahb->RequestList &= ~(1<<manager); // clear req list
+
+        ahb->Control = ahb->Requests[manager];
+        switch(ahb->Control.CB)
+        {
+        case CB9_BIU9InstrNormal ... CB9_BIU9Idle: A946_BIUSubmPost(&sys->A946ES, now); break;
+        case CB9_DMA: if (DMA9_GrantCB(sys, now)) goto redo; break;
+        default: break;
+        }
+        // update lock flag
+        ahb->HLock = ((ahb->Requests[manager].Lock) ? manager : MAN_NONE);
+    }
+    else // nobody's home
+    {
+        // report default manager or whoever's holding lock.
+        ahb->Control = (BusReq) {
+            .Lock = ahb->HLock != MAN_NONE,
+            .Man9 = ahb->HLock, // TODO: i suspect default manager can be the arm9 on dsi w/ scfg clock bit 0 set
+            .Type = HTRANS_IDLE,
+        };
+    }
+    reqSkip:
+
+    // check if manual reschedule is needed
+    if (needResched)
+    {
+        if ((ahb->Data.Man != MAN_NONE) || (ahb->Control.Man != MAN_NONE) || ahb->RequestList)
+            Sched_AddEvent(sys, now+DSClk33(1), Evt_AHB9);
+        else // assume endless 0 wait idle cycles; put bus to 'sleep' to save on performance; allow any new request to restart the bus loop.
+            ahb->LockSched = false;
+    }
 }

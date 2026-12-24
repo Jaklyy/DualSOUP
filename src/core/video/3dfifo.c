@@ -65,7 +65,7 @@ bool GXFIFO_Fill(Console* sys, const u8 cmd, const u32 param, const timestamp no
     {
         gx->Status.FIFOHalfEmpty = false;
         GX_UpdateIRQ(sys, now);
-        //StartDMA9(sys, timestamp_max, DMAStart_3DFIFO); // TODO: everything involvind when and how this dma type triggers?
+        //Sched_AddEvent(sys, now, Evt_DRQ9_3DFIFO); // TODO: everything involving when and how this dma type triggers?
     }
     gx->FIFOFullness++;
 
@@ -108,7 +108,7 @@ bool GXPipe_Fill(Console* sys, timestamp now)
     {
         gx->Status.FIFOHalfEmpty = true;
         GX_UpdateIRQ(sys, now);
-        StartDMA(sys, now, DMAStart_3DFIFO, true); // TODO: everything involving when and how this dma type triggers?
+        Sched_AddEvent(sys, now, Evt_DRQ9_3DFIFO); // TODO: everything involving when and how this dma type triggers?
         // checkme:?
     }
 

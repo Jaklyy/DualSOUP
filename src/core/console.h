@@ -321,10 +321,12 @@ typedef struct Console
     ARM946ES A946ES;
     ARM7TDMI A7TDMI;
 
+    DMA_Controller DMA9_Controller;
+    DMA_Controller DMA7_Controller;
     DMA_Channel DMA9[DMA9_Max];
     DMA_Channel DMA7[DMA7_Max];
 
-    BusImpl Bus9;
+    AHBImpl AHB9;
     BusImpl Bus7;
     BusMainRAM BusMR;
     BusGamePak BusGP;

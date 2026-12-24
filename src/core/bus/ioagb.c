@@ -55,7 +55,7 @@ void IOAGB_Read(Console* sys, const u32 addr, const timestamp now)
     }
     LogPrint(LOG_IOALL|LOG_ARM7, "IOAGB READ: ADDR:%08X RDATA:%08X\n", addr, rdata);
 
-    Bus_TransferPostSetup(sys, rdata, true, now, false, false);
+    Bus7_FinishTransfer(sys, rdata, true, now, false);
 }
 
 void IOAGB_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, const u32 mask)
@@ -159,8 +159,7 @@ void IOAGB_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, 
     }
     LogPrint(LOG_IOALL|LOG_ARM7, "IOAGB WRITE: ADDR:%08X WRDATA:%08X LANES:%08X\n", addr, wrdata, mask);
 
-    AddBusContention(sys, now, Dev_IO7);
-    Bus_TransferPostSetup(sys, 0, false, now, false, false);
+    Bus7_FinishTransfer(sys, 0, false, now, false);
 }
 
 void IOAGB_Handler(Console* sys, timestamp now)

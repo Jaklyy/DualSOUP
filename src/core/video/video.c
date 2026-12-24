@@ -78,7 +78,7 @@ void LCD_HBlank(Console* sys, timestamp now)
         PPU_SetTarget(sys, now);
     if (sys->VCount < 192)
     {
-        StartDMA(sys, now+DSClk33(2+1), DMAStart_HBlank, true); // checkme: delay?
+        Sched_AddEvent(sys, now+DSClk33(2+1), Evt_DRQ9_HBlank); // checkme: delay?
         PPU_SetTarget(sys, now);
     }
     if (sys->VCount == 191)
@@ -125,8 +125,8 @@ void LCD_Scanline(Console* sys, timestamp now)
         // schedule irq
         if (sys->DispStatRW9.VBlankIRQ) Sched_AddEvent(sys, now+DSClk33(2), Evt_IRQ9_VBlank);
         if (sys->DispStatRW7.VBlankIRQ) Sched_AddEvent(sys, now+DSClk33(2), Evt_IRQ7_VBlank); // CHECKME: delay correct for arm7 too?
-        StartDMA(sys, now+DSClk33(2+1), DMAStart_VBlank, true); // checkme: delay?
-        StartDMA(sys, now+DSClk33(2+1), DMAStart_VBlank, false); // checkme: delay?
+        Sched_AddEvent(sys, now+DSClk33(2+1), Evt_DRQ9_VBlank); // checkme: delay?
+        Sched_AddEvent(sys, now+DSClk33(2+1), Evt_DRQ7_VBlank); // checkme: delay?
 
 #ifndef SINGLETHREADRASTER
         SWRen_Sync(sys, now);
@@ -188,7 +188,7 @@ void LCDAGB_HBlank(Console* sys, timestamp now)
         PPU_SetTarget(sys, now);
     if (sys->VCountAGB < 160)
     {
-        StartDMA(sys, now+DSClk16(2+1), DMAStart_HBlank, false); // checkme: delay?
+        Sched_AddEvent(sys, now+DSClk33(2+1), Evt_DRQ7_HBlank); // checkme: delay?
         PPU_SetTarget(sys, now);
     }
     if (sys->VCountAGB == 160)
@@ -233,7 +233,7 @@ void LCDAGB_Scanline(Console* sys, timestamp now)
 
         // schedule irq
         if (sys->DispStatRW7.VBlankIRQ) Sched_AddEvent(sys, now+DSClk16(2), Evt_IRQ7_VBlank); // CHECKME: delay correct for arm7 too?
-        StartDMA(sys, now+DSClk16(2+1), DMAStart_VBlank, false); // checkme: delay?
+        Sched_AddEvent(sys, now+DSClk33(2+1), Evt_DRQ7_VBlank); // checkme: delay?
 
 #ifndef SINGLETHREADRASTER
         SWRen_Sync(sys, now);
