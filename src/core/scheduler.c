@@ -248,11 +248,11 @@ Core_Ret Sched_RunEvent(Console* sys)
 
     case Evt_UpdateIRQ7:    IRQ7_Update(sys, now); break;
     case Evt_ARM7:          A7TDMI_Run(&sys->A7TDMI, now); break;
-    case Evt_ARM7DataRead:  A7TDMI_DataReadActual(&sys->A7TDMI, now); break;
-    case Evt_ARM7InstrRead: A7TDMI_InstrReadActual(&sys->A7TDMI, now); break;
-    case Evt_ARM7DataWrite: A7TDMI_DataWriteActual(&sys->A7TDMI, now); break;
 
-    case Evt_DMA7:          DMA_Step(sys, now, false); break;
+    case Evt_DMA7CAP0Init
+     ... Evt_DMA73Init:     DMA7_InitChannel(sys, evt-Evt_DMA7CAP0Init, now); break;
+    case Evt_DMA7CAP0Activate
+     ... Evt_DMA73Activate: DMA7_ActivateChannel(sys, evt-Evt_DMA7CAP0Activate); break;
 
     case Evt_CGBSndAPUDIV:  AGBSnd_APUDivTick(sys, now); break;
     case Evt_CGBSnd1:       AGBPulse_Run(sys, now, 0); break;
@@ -272,8 +272,10 @@ Core_Ret Sched_RunEvent(Console* sys)
 
     case Evt_PakPrefetch:   GamePakROMPrefetcher_Run(sys, now); break;
 
-    case Evt_Bus7Comp:      Bus7_RunComp(sys, now); break;
-    case Evt_Bus7Grant:     Bus7_RunGrant(sys, now); break;
+    case Evt_Bus7Req_DMA
+     ... Evt_Bus7Req_ARM7:  Bus7_RaiseReq(sys, evt-Evt_Bus7Req_DMA, now); break;
+    case Evt_Bus7:          Bus7_StepComplete(sys, now); break;
+    case Evt_Bus72:         Bus7_Step(sys, now); break;
 
     case Evt_SPI:           SPI_Finish(sys, now); break;
     case Evt_MixAudio:      AudioMixer_Sample(sys, now); break;

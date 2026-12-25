@@ -385,7 +385,7 @@ void A946_BIUDataPost(ARM946ES* a946, u32 rdata, timestamp now)
     }
 }
 
-void A946_BIUCompPost(ARM946ES* a946, timestamp now, u32 rdata, const BusCallbacks cb)
+void A946_BIUCompPost(ARM946ES* a946, timestamp now, u32 rdata, const AHB9Callbacks cb)
 {
     now += DSClk67(1);
     switch (cb)

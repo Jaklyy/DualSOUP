@@ -357,7 +357,7 @@ Console* Console_Init(Console* sys, CoreCfg* cfg, void* aud)
     sys->GX3D.TextureMatrix = IdentityMatrix;
 
     AHB_Reset(&sys->AHB9);
-    Bus7_Init(&sys->Bus7);
+    Bus7_Reset(&sys->Bus7);
     MainRAM_Init(sys, cfg->SysCfg.NTRFCRAM);
 
     RTC_Init(&sys->RTC);
@@ -535,7 +535,7 @@ void Console_DirectBoot(Console* sys)
     A7TDMI_SetPC(&sys->A7TDMI, arm7_entryaddr);
     // hack
     memset(&sys->Bus7, 0, sizeof(sys->Bus7));
-    Bus_Reset(&sys->Bus7);
+    Bus7_Reset(&sys->Bus7);
     A7TDMI_InstrRead(&sys->A7TDMI, 0);
     sys->DirectBoot = true;
 }
@@ -548,7 +548,7 @@ void Console_Reset(Console* sys, timestamp now)
     GamePakBus_Reset(sys);
 
     AHB_Reset(&sys->AHB9);
-    Bus_Reset(&sys->Bus7);
+    Bus7_Reset(&sys->Bus7);
     A946_Reset(&sys->A946ES, false /*unverified I guess?*/, true);
     A7TDMI_Reset(&sys->A7TDMI);
 
@@ -615,7 +615,7 @@ void Console_ResetAGB(Console* sys, timestamp now)
 
     memset(&sys->BusMR, 0, sizeof(sys->BusMR)); // probably prevents something from breaking
 
-    Bus_Reset(&sys->Bus7);
+    Bus7_Reset(&sys->Bus7);
 
     // hacky
     memset(sys->DMA7, 0, sizeof(sys->DMA7));

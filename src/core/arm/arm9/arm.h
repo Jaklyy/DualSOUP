@@ -589,7 +589,7 @@ void A946_InstrRead(ARM946ES* a946, timestamp now);
 // misc cleanup functions
 void A946_InstrRead_Post(ARM946ES* a946, const u32 addr);
 void A946_BIUSubmPost(ARM946ES* a946, timestamp now);
-void A946_BIUCompPost(ARM946ES* a946, timestamp now, u32 rdata, const BusCallbacks cb);
+void A946_BIUCompPost(ARM946ES* a946, timestamp now, u32 rdata, const AHB9Callbacks cb);
 
 void A9ES_STR_Post(ARM946ES* a9es);
 void A9ES_LDR_Post(ARM946ES* a9es);

@@ -68,7 +68,7 @@ typedef enum : u8 // bitfield
     MAN9_A9EXTERNALWONKY = 29, // for debugger purposes; async load/stores
     MAN9_A9INTERNALDATA = 30, // for debugger purposes; internal data access
     MAN9_A9INTERNALINSTR = 31, // for debugger purposes; internal instruction access
-} Bus9_Managers;
+} AHB9_Managers;
 
 // note: actual IDs unknown
 typedef enum : u8 // bitfield
@@ -132,7 +132,17 @@ typedef struct
 
 typedef enum : u8
 {
-    CB_None,
+    CB7_None,
+
+    CB7_7TDMIInstr,
+    CB7_7TDMIData,
+
+    CB7_DMA,
+} Bus7Callbacks;
+
+typedef enum : u8
+{
+    CB9_None,
 
     CB9_BIU9InstrNormal,
     CB9_BIU9InstrStream,
@@ -142,18 +152,7 @@ typedef enum : u8
     CB9_BIU9Idle,
 
     CB9_DMA,
-
-    CB7_7TDMIInstr,
-    CB7_7TDMIData,
-
-    CB7_DMARead,
-    CB7_DMAReadMAX = CB7_DMARead+DMA7_Max-1,
-    CB7_DMAWrite,
-    CB7_DMAWriteMAX = CB7_DMAWrite+DMA7_Max-1,
-    CB7_DMABusy,
-    CB7_DMABusyMAX = CB7_DMABusy+DMA7_Max-1,
-    CB7_DMAControllerBusy,
-} BusCallbacks;
+} AHB9Callbacks;
 
 typedef struct BusReq
 {
@@ -166,14 +165,19 @@ typedef struct BusReq
     bool Lock; // part of locked sequence
     union
     {
-        Bus9_Managers Man9;
+        AHB9_Managers Man9;
         Bus7_Managers Man7;
         u8 Man;
     };
     AHB_HPROT Prot; // protection flags
     AHB_HSIZE Size; // access width
     AHB_HTRANS Type; // access type
-    BusCallbacks CB;
+    union
+    {
+        AHB9Callbacks CB9;
+        Bus7Callbacks CB7;
+        u8 CB;
+    };
 } BusReq;
 
 // ARM7 Bus uses an unknown bus architecture, doesn't seem to be an ahb?
@@ -186,49 +190,23 @@ typedef struct BusReq
 
 typedef struct
 {
-    //timestamp LastFetchTs;
-    BusReq PipeFIFO[4]; // granted, addr // CHECKME
-    BusReq Reqs[((u8)MAN9_MAX > (u8)MAN7_MAX) ? MAN9_MAX : MAN7_MAX];
-    u8 FIFOFillPtr;
-    u8 FIFODrainPtr;
-    bool FIFOEmpty;
-    bool LockSched;
-    timestamp PipeExitTs[4];
-    union
-    {
-        Bus9_Managers HLock9; // which manager is locking the bus
-        Bus7_Managers HLock7; // which manager is locking the bus
-        u8 HLockGeneric;
-    };
-    u8 PipeCycles;
-    u8 ReqActivePtr;
-    u32 ReqList;
-    // post data:
-    u32 ReadBus; // used by arm7 bus for open bus emulation
-    bool NoPrev;
-    s8 PipeNum;
-    bool CBDIRTY;
-    BusCallbacks GrantCB;
-    u8 GrantMan;
-    BusCallbacks ComplCB;
-    u8 ComplMan;
-    u32 ComplRead;
-    bool ComplLoad;
-
+    BusReq Requests[MAN7_MAX];
+    BusReq ActiveReq;
+    u32 RequestList;
+    u32 DataBus; // used for both read and write data;
+    Bus7_Managers Lock; // which manager is locking the bus
+    bool BlockResched;
 } BusImpl;
 
 typedef struct
 {
-    // pipeline stage emulation
-    u32 RequestList;
     BusReq Requests[MAN9_MAX];
-
     BusReq Control;
     BusReq Data;
-    Bus9_Managers HLock;
-    bool LockSched;
-
+    u32 RequestList;
     u32 RData;
+    AHB9_Managers HLock;
+    bool BlockResched;
 } AHBImpl;
 
 typedef enum : u8
@@ -334,10 +312,9 @@ typedef struct
 } Bus_Breakpoint;
 
 enum NTRFCRAM : u8;
-void Bus7_Init(BusImpl* bus);
 void MainRAM_Init(Console* sys, enum NTRFCRAM fcramsize);
 
-void Bus_Reset(BusImpl* bus);
+void Bus7_Reset(BusImpl* bus);
 void AHB_Reset(AHBImpl* ahb);
 
 // shared handlers
@@ -346,15 +323,15 @@ void AddBusContention(Console* sys, const timestamp cur, const NTRAHB_Devices de
 // if the arm7 just woke up we may need to nudge the bus a little to make sure it handles its fetches now
 void Bus7_A7Wake(Console* sys, const timestamp now);
 // handlers
-void Bus7_Req(Console* sys, const BusReq* req, const timestamp now);
-void Bus7_RunCompCB(Console* sys, timestamp now);
-void Bus7_RunGrantCB(Console* sys, timestamp now);
-void Bus7_RunComp(Console* sys, const timestamp now);
-void Bus7_RunGrant(Console* sys, timestamp now);
-void Bus7_FinishTransfer(Console* sys, const u32 rdata, const bool isread, const timestamp end, const bool noprev);
+
+void Bus7_SchedReq(Console* sys, const BusReq* req, const timestamp now);
+void Bus7_RaiseReq(Console* sys, const Bus7_Managers man, const timestamp now);
+void Bus7_FinishTransfer(Console* sys, const u32 rdata, const bool isRead, const timestamp end);
+void Bus7_StepComplete(Console* sys, timestamp now);
+void Bus7_Step(Console* sys, const timestamp now);
 
 void AHB_SchedReq(Console* sys, const BusReq* req, const timestamp now);
-void AHB_RaiseReq(Console* sys, const Bus9_Managers man, const timestamp now);
+void AHB_RaiseReq(Console* sys, const AHB9_Managers man, const timestamp now);
 void AHB_FinishTransfer(Console* sys, const u32 rdata, const bool read, const timestamp end);
 void AHB_Step(Console* sys, timestamp now);
 

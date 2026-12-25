@@ -9,7 +9,7 @@
 void A7TDMI_DataRead(ARM7TDMI* a7tdmi, const timestamp now)
 {
     a7tdmi->BusGo = true;
-    Sched_AddEvent(a7tdmi->ARM.Sys, now, Evt_ARM7DataRead);
+    A7TDMI_DataReadActual(a7tdmi, now);
 }
 
 void A7TDMI_DataReadActual(ARM7TDMI* a7tdmi, const timestamp now)
@@ -39,13 +39,13 @@ void A7TDMI_DataReadActual(ARM7TDMI* a7tdmi, const timestamp now)
         .Type = ((pass->NumFetchCompleted == 0) ? HTRANS_NONSEQ : HTRANS_SEQ),
         .CB = CB7_7TDMIData,
     };
-    Bus7_Req(a7tdmi->ARM.Sys, &req, now);
+    Bus7_SchedReq(a7tdmi->ARM.Sys, &req, now);
 }
 
 void A7TDMI_InstrRead(ARM7TDMI* a7tdmi, const timestamp now)
 {
     a7tdmi->BusGo = true;
-    Sched_AddEvent(a7tdmi->ARM.Sys, now, Evt_ARM7InstrRead);
+    A7TDMI_InstrReadActual(a7tdmi, now);
 }
 
 void A7TDMI_InstrReadActual(ARM7TDMI* a7tdmi, const timestamp now)
@@ -72,13 +72,13 @@ void A7TDMI_InstrReadActual(ARM7TDMI* a7tdmi, const timestamp now)
         .Type = (nseq ? HTRANS_NONSEQ : HTRANS_SEQ),
         .CB = CB7_7TDMIInstr,
     };
-    Bus7_Req(a7tdmi->ARM.Sys, &req, now);
+    Bus7_SchedReq(a7tdmi->ARM.Sys, &req, now);
 }
 
 void A7TDMI_DataWrite(ARM7TDMI* a7tdmi, const timestamp now)
 {
     a7tdmi->BusGo = true;
-    Sched_AddEvent(a7tdmi->ARM.Sys, now, Evt_ARM7DataWrite);
+    A7TDMI_DataWriteActual(a7tdmi, now);
 }
 
 void A7TDMI_DataWriteActual(ARM7TDMI* a7tdmi, const timestamp now)
@@ -108,7 +108,7 @@ void A7TDMI_DataWriteActual(ARM7TDMI* a7tdmi, const timestamp now)
         .Type = ((pass->NumFetchCompleted == 0) ? HTRANS_NONSEQ : HTRANS_SEQ),
         .CB = CB7_7TDMIData,
     };
-    Bus7_Req(a7tdmi->ARM.Sys, &req, now);
+    Bus7_SchedReq(a7tdmi->ARM.Sys, &req, now);
 }
 
 void A7TDMI_DataPost(ARM7TDMI* a7tdmi, const timestamp now, u32 rdata)

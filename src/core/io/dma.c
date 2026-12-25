@@ -43,14 +43,6 @@ void DMA_Init(Console* sys)
     sys->DMA9_Controller.CurChannel = -1;
 }
 
-void DMAController_Schedule(Console* sys, timestamp now, bool a9)
-{
-    DMA_Controller* controller = (a9 ? &sys->DMA9_Controller : &sys->DMA7_Controller);
-
-    if (!controller->Busy)
-        Sched_AddEventIfEarlier(sys, now, Evt_DMA7);
-}
-
 void StartDMA(Console* sys, timestamp start, DMA_StartModes mode, bool a9)
 {
     DMA_Channel* normalChannels = (a9 ? &sys->DMA9[DMA9_NormalBase] : &sys->DMA7[DMA7_NormalBase]);
@@ -73,8 +65,8 @@ void StartDMA(Console* sys, timestamp start, DMA_StartModes mode, bool a9)
                     LogPrint(LOG_DMA|LOG_ODD, "DMA%c: channel already going??? errchan:%"PRIu64" chanmode: %s\n", (a9 ? '9' : '7'), i, DMA_StartModes_Names[cur->CurrentMode]);
                 continue;
             }
-            controller->InitMask |= (1 << (i + (a9 ? DMA9_NormalBase : DMA7_NormalBase)));
-            DMAController_Schedule(sys, start, a9);
+            controller->InitList |= (1 << (i + DMA7_NormalBase));
+            Sched_AddEvent(sys, start, Evt_DMA70Init + i);
         }
         else
         {
@@ -109,8 +101,8 @@ void StartDMAImmediate(Console* sys, timestamp start, u8 id, bool a9)
                 LogPrint(LOG_DMA|LOG_ODD, "DMA%c: channel already going??? errchan:%"PRIu8" chanmode: %s\n", (a9 ? '9' : '7'), id, DMA_StartModes_Names[channel->CurrentMode]);
                 return;
             }
-            controller->InitMask |= ((typeof(controller->InitMask))1 << (id + (a9 ? DMA9_NormalBase : DMA7_NormalBase)));
-            DMAController_Schedule(sys, start, a9);
+            controller->InitList |= (1 << (id + DMA7_NormalBase));
+            Sched_AddEvent(sys, start, Evt_DMA70Init + id);
         }
         else
         {
@@ -133,8 +125,8 @@ void StartSoundCapDMA(Console* sys, u8 id, timestamp start)
     if (cur->CompleteCur != cur->CompleteMax) // CHECKME
         return LogPrint(LOG_DMA|LOG_ODD, "DMA SNDCAP: channel already going??? errchan:%"PRIu8" chanmode: %s\n", id, DMA_StartModes_Names[cur->CurrentMode]);
 
-    controller->InitMask |= (1 << (id+DMA7_SoundCapBase));
-    DMAController_Schedule(sys, start, false);
+    controller->InitList |= (1 << (id+DMA7_SoundCapBase));
+    Sched_AddEvent(sys, start, Evt_DMA7CAP0Init + id);
 }
 
 void StartSoundDMA(Console* sys, u8 id, timestamp start)
@@ -146,8 +138,8 @@ void StartSoundDMA(Console* sys, u8 id, timestamp start)
     if (cur->CompleteCur != cur->CompleteMax) // CHECKME
         return LogPrint(LOG_DMA|LOG_ODD, "DMA SND: channel already going??? errchan:%"PRIu8" chanmode: %s\n", id, DMA_StartModes_Names[cur->CurrentMode]);
 
-    controller->InitMask |= (1 << (id+DMA7_SoundBase));
-    DMAController_Schedule(sys, start, false);
+    controller->InitList |= (1 << (id+DMA7_SoundBase));
+    Sched_AddEvent(sys, start, Evt_DMA7SND0Init + id);
 }
 
 void DMA7_Enable(Console* sys, DMA_Channel* channel, u8 id, timestamp now)
@@ -350,283 +342,222 @@ void DMA9_Enable(Console* sys, DMA_Channel* channel, u8 id, timestamp now)
     }
 }
 
-void DMA_CompPost(Console* sys, timestamp now, const u8 id, const DMA_CBType cb, const bool a9)
+void DMA7_Step(Console* sys, const BusReq* req, u32 rdata, timestamp now)
 {
-    DMA_Controller* controller = (a9 ? &sys->DMA9_Controller : &sys->DMA7_Controller);
-    DMA_Channel* channel = (a9 ? &sys->DMA9[id] : &sys->DMA7[id]);
+    DMA_Controller* controller = &sys->DMA7_Controller;
 
-    channel->CompleteCur++;
-    if (channel->CompleteCur == channel->CompleteMax) // burst complete
+    if (controller->CurChannel >= 0)
     {
-        if (channel->Latched_NumWords <= 0)
+        DMA_Channel* channel = &sys->DMA7[controller->CurChannel];
+        if (!req->Write && (req->Type == HTRANS_NONSEQ || req->Type == HTRANS_SEQ))
         {
-            if (!channel->CR.Repeat || (channel->CurrentMode == DMAStart_Immediate /*checkme?*/))
-                channel->CR.Enable = false;
-
-            if (channel->CR.IRQ)
-                Sched_AddEventIfEarlier(sys, now, (a9 ? (Evt_IRQ9_DMA0 + id) : (Evt_IRQ7_DMA0 + (id-DMA7_NormalBase)))); // checkme: delay
+            if (req->Size == HSIZE_16)
+            {
+                rdata = ROR32(rdata, ((req->Addr & 2) * 8));
+                rdata &= 0xFFFF;
+                rdata |= (rdata << 16);
+            }
+            channel->RData = rdata;
         }
-        else if (channel->CurrentMode == DMAStart_3DFIFO)
+
+        channel->CompleteCur++;
+        if (channel->CompleteCur >= channel->CompleteMax) // burst complete
         {
-            if (sys->GX3D.Status.FIFOHalfEmpty)
+            if (channel->Latched_NumWords <= 0)
+            {
+                if (!channel->CR.Repeat || (channel->CurrentMode == DMAStart_Immediate /*checkme?*/))
+                    channel->CR.Enable = false;
+
+                if (channel->CR.IRQ)
+                    Sched_AddEventIfEarlier(sys, now, Evt_IRQ7_DMA0 + (controller->CurChannel-DMA7_NormalBase)); // checkme: delay
+            }
+
+            if ((channel->CurrentMode == DMAStart_Audio) && (sys->SoundChannels[controller->CurChannel-DMA7_SoundBase].FIFO_Bytes <= 16) && channel->CR.Enable)
                 channel->QueuedRestart = true;
-        }
 
-        if ((channel->CurrentMode == DMAStart_Audio) && (sys->SoundChannels[id-DMA7_SoundBase].FIFO_Bytes <= 16) && channel->CR.Enable)
-            channel->QueuedRestart = true;
-
-        if (channel->QueuedRestart && channel->CR.Enable)
-        {
-            channel->QueuedRestart = false;
-            controller->InitMask |= (1<<id);
-            DMAController_Schedule(sys, now+DSClkSys(3 /*checkme*/, sys->AGB), a9);
-        }
-        else channel->QueuedRestart = false;
-    }
-
-    if (cb == DMACB_Write)
-    {
-        if (channel->CurrentMode == DMAStart_Audio) SoundFIFO_Fill(sys, channel->RData, id-DMA7_SoundBase); // spaghetti...
-    }
-
-    if (cb == DMACB_Read && channel->CurrentMode == DMAStart_AudioCap)
-    {
-        u8* fifoptr = &sys->SoundCaptures[id-DMA7_SoundCapBase].FIFOPtr;
-        u32* fifo = &sys->SoundCaptures[id-DMA7_SoundCapBase].FIFO[0].Raw;
-
-        channel->RData = fifo[*fifoptr];
-        *fifoptr += 1;
-        *fifoptr %= countof(sys->SoundCaptures[id-DMA7_SoundCapBase].FIFO);
-    }
-}
-
-void DMA_RDataHack(Console* sys, const u8 id, const bool a9, const u32 rdata, const timestamp len)
-{
-    DMA_Channel* channel = (a9 ? &sys->DMA9[id] : &sys->DMA7[id]);
-
-    if (a9 && (len > DSClkSys(1, sys->AGB))) sys->DMA9_Controller.AnyReadHadWaitstates = true;
-
-    channel->RData = rdata;
-    if (!channel->Latched_Width32)
-    {
-        channel->RData = ROR32(channel->RData , (((channel->Latched_SrcAddr - channel->SrcInc) & 2) * 8));
-        channel->RData &= 0xFFFF;
-        channel->RData |= channel->RData << 16;
-    }
-}
-
-void DMA_Step(Console* sys, timestamp now, const bool a9)
-{
-    DMA_Controller* controller = (a9 ? &sys->DMA9_Controller : &sys->DMA7_Controller);
-    DMA_Channel* channels = (a9 ? sys->DMA9 : sys->DMA7);
-
-    auto oldid = controller->CurChannel;
-
-    if ((controller->CurChannel >= 0) && (channels[controller->CurChannel].SubmitCur == channels[controller->CurChannel].SubmitMax))
-    {
-        controller->ActiveMask &= ~(1 << controller->CurChannel);
-        controller->CurChannel = -1;
-    }
-
-    // select a channel if no selected, or we aren't doing a write.
-    if (!a9 && ((controller->CurChannel < 0) || !channels[controller->CurChannel].Write))
-    {
-        controller->CurChannel = stdc_trailing_zeros(controller->ActiveMask); // lowest id wins
-        if (controller->CurChannel == 32) controller->CurChannel = -1;
-        if ((controller->CurChannel < 0) && !controller->InitMask)
-        {
-            controller->Busy = false;
-            return;
-        }
-    }
-    controller->Busy = true;
-
-    // init channels
-    while (controller->InitMask)
-    {
-        s8 id = stdc_trailing_zeros(controller->InitMask);
-        controller->InitMask &= ~(1 << id);
-        controller->ActiveMask |= (1 << id);
-        DMA_Channel* cur = &channels[id];
-
-        if (cur->Latched_NumWords <= 0)
-        {
-            // CHECKME: idk, where and when things are latched needs testing.
-            if (cur->CR.SourceCR == 3) cur->Latched_SrcAddr = cur->SrcAddr;
-
-            if ((cur->CurrentMode == DMAStart_AGBAudioA)
-             || (cur->CurrentMode == DMAStart_AGBAudioB))
+            if (channel->QueuedRestart && channel->CR.Enable)
             {
-                // mode overrides settings
-                cur->Latched_SrcAddr &= ~3;
-                cur->Latched_DstAddr &= ~3;
-
-                cur->Latched_NumWords = 4;
-                cur->Latched_Width32 = true;
+                channel->QueuedRestart = false;
+                controller->InitList |= ((typeof(controller->InitList))1 << controller->CurChannel);
+                Sched_AddEvent(sys, now, Evt_DMA7CAP0Init + controller->CurChannel);
             }
-            else
-            {
-                if (cur->CR.DestCR == 3) cur->Latched_DstAddr = cur->DstAddr;
-                if (cur->CR.Width32)
-                {
-                    cur->Latched_SrcAddr &= ~3;
-                    cur->Latched_DstAddr &= ~3;
-                }
-
-                cur->Latched_NumWords = cur->NumWords;
-                cur->Latched_Width32 = cur->CR.Width32; // idk
-            }
+            else channel->QueuedRestart = false;
         }
 
-        if (cur->SubmitCur == cur->SubmitMax) // burst complete
-        {
-            cur->SubmitMax = cur->Latched_NumWords;
-            if (cur->CurrentMode == DMAStart_3DFIFO)
-                DS_CLAMP(cur->SubmitMax, >, 112)
-            if (cur->CurrentMode == DMAStart_Audio)
-                DS_CLAMP(cur->SubmitMax, >, 4)
-            if (cur->CurrentMode == DMAStart_AudioCap)
-                DS_CLAMP(cur->SubmitMax, >, 4)
+        if ((channel->CurrentMode == DMAStart_Audio) && req->Write)
+            SoundFIFO_Fill(sys, channel->RData, controller->CurChannel-DMA7_SoundBase); // spaghetti...
 
-            cur->SubmitCur = 0;
-            cur->CompleteCur = 0;
-            cur->CompleteMax = cur->SubmitMax*2;
-            cur->Write = false;
+
+        if ((channel->CurrentMode == DMAStart_AudioCap) && !req->Write)
+        {
+            u8* fifoptr = &sys->SoundCaptures[controller->CurChannel-DMA7_SoundCapBase].FIFOPtr;
+            u32* fifo = &sys->SoundCaptures[controller->CurChannel-DMA7_SoundCapBase].FIFO[0].Raw;
+
+            channel->RData = fifo[*fifoptr];
+            *fifoptr += 1;
+            *fifoptr %= countof(sys->SoundCaptures[controller->CurChannel-DMA7_SoundCapBase].FIFO);
         }
     }
 
-    // select a channel if no selected, or we aren't doing a write.
-    if (a9 && ((controller->CurChannel < 0) || !channels[controller->CurChannel].Write))
+    BusReq newReq = {.Man7 = MAN7_DMA, .CB = CB7_DMA};
+
+    s8 prevChan = controller->CurChannel;
+
+    // if no channel is selected, or we are going to submit a read cycle, then we try to find the highest priority channel
+    if ((controller->CurChannel < 0) || !sys->DMA7[controller->CurChannel].Write)
     {
-        if (controller->CurChannel < 0) controller->AnyReadHadWaitstates = false; // idk if this should be done for all consecutive dma or only the last dma
-        controller->CurChannel = stdc_trailing_zeros(controller->ActiveMask); // lowest id wins
+        controller->CurChannel = stdc_trailing_zeros(controller->ActiveList); // lowest id wins
         if (controller->CurChannel == 32) controller->CurChannel = -1;
-        if ((controller->CurChannel < 0) && !controller->InitMask)
-        {
-            controller->Busy = false;
-            return;
-        }
     }
 
-    if (oldid != controller->CurChannel) controller->NonSequential = true;
+    // step active dma channel
 
-    AHB_HTRANS trans = controller->NonSequential ? HTRANS_NONSEQ : HTRANS_SEQ;
-    DMA_Channel* cur = &channels[controller->CurChannel];
-    BusReq req;
+    bool wasActive = controller->ActiveList;
+    // if no channel active submit an idle cycle
     if (controller->CurChannel < 0)
     {
-        req = (BusReq){
-            .Addr = 0, // guess
-            .WrData = 0,
-            .Write = false,
-            .Lock = false,
-            .Man = (a9 ? MAN9_DMA : MAN7_DMA),
-            .Prot = {
-                .Data = true,
-                .Privileged = false,
-                .Bufferable = false,
-                .Cacheable = false,
-            },
-            .Size = HSIZE_8, // idk
-            .Type = HTRANS_IDLE,
-            .CB = (a9 ? CB9_DMA : CB7_DMAControllerBusy),
-        };
-    }
-    else if (!cur->Write) // read
-    {
-        if (cur->CurrentMode == DMAStart_AudioCap)
-        {
-            req = (BusReq){
-                .Addr = cur->Latched_DstAddr, // idk
-                .WrData = 0,
-                .Write = false,
-                .Lock = false,
-                .Man = MAN7_DMA,
-                .Prot = {
-                    .Data = true,
-                    .Privileged = false,
-                    .Bufferable = false,
-                    .Cacheable = false,
-                },
-                .Size = (cur->Latched_Width32 ? HSIZE_32 : HSIZE_16),
-                .Type = HTRANS_BUSY, // checkme: complete guess
-                .CB = CB7_DMARead + controller->CurChannel,
-            };
-        }
-        else
-        {
-            req = (BusReq){
-                .Addr = cur->Latched_SrcAddr,
-                .WrData = 0,
-                .Write = false,
-                .Lock = false,
-                .Man = (a9 ? MAN9_DMA : MAN7_DMA),
-                .Prot = {
-                    .Data = true,
-                    .Privileged = false,
-                    .Bufferable = false,
-                    .Cacheable = false,
-                },
-                .Size = (cur->Latched_Width32 ? HSIZE_32 : HSIZE_16),
-                // NOTE: really stupid theory i have on dma burst logic: they always signal sequential after the first load. (which is being handled by the bus logic currently)
-                .Type = ((sys->AGB && (cur->Latched_SrcAddr < 0x02000000)) ? HTRANS_BUSY : trans),
-                .CB = ((sys->AGB && (cur->Latched_SrcAddr < 0x02000000)) ? CB7_DMABusy : (a9 ? CB9_DMA : CB7_DMARead)) + controller->CurChannel,
-            };
-            cur->Latched_SrcAddr = (cur->Latched_SrcAddr + cur->SrcInc) & cur->SrcAddrMask;
-        }
+        // TODO: i can't quite tell if this should split bursts or not
+        // i'm missing some detail here...
+        newReq.Type = HTRANS_IDLE;
     }
     else
     {
-        if (cur->CurrentMode == DMAStart_Audio)
+        DMA_Channel* channel = &sys->DMA7[controller->CurChannel];
+
+        if ((prevChan != controller->CurChannel) || ((channel->SubmitCur == 0) && !channel->Write)) controller->NonSequential = true;
+
+        if (channel->Write)
         {
-            req = (BusReq){
-                .Addr = cur->Latched_SrcAddr, // idk
-                .WrData = 0,
-                .Write = true,
-                .Lock = false,
-                .Man = MAN7_DMA,
-                .Prot = {
-                    .Data = true,
-                    .Privileged = false,
-                    .Bufferable = false,
-                    .Cacheable = false,
-                },
-                .Size = (cur->Latched_Width32 ? HSIZE_32 : HSIZE_16),
-                .Type = HTRANS_BUSY, // checkme: complete guess
-                .CB = CB7_DMAWrite + controller->CurChannel,
-            };
+            if (channel->CurrentMode == DMAStart_Audio)
+            {
+                newReq.Type = HTRANS_BUSY;
+            }
+            else
+            {
+                newReq.WrData = channel->RData;
+                newReq.Type = (controller->NonSequential ? HTRANS_NONSEQ : HTRANS_SEQ);
+                controller->NonSequential = false;
+                newReq.Addr = channel->Latched_DstAddr;
+                channel->Latched_DstAddr = (channel->Latched_DstAddr + channel->DstInc) & channel->DstAddrMask;
+            }
+            newReq.Write = true;
+            channel->SubmitCur++;
+            channel->Latched_NumWords--;
         }
         else
         {
-            req = (BusReq){
-                .Addr = cur->Latched_DstAddr,
-                .WrData = (cur->CurrentMode == DMAStart_AudioCap) ? cur->RData : 0, // this is gonna get hacky as fuck
-                .Write = true,
-                .Lock = false,
-                .Man = (a9 ? MAN9_DMA : MAN7_DMA),
-                .Prot = {
-                    .Data = true,
-                    .Privileged = false,
-                    .Bufferable = false,
-                    .Cacheable = false,
-                },
-                .Size = (cur->Latched_Width32 ? HSIZE_32 : HSIZE_16),
-                // NOTE: really stupid theory i have on dma burst logic: they always signal sequential after the first load. (which is being handled by the bus logic currently)
-                .Type = trans,
-                .CB = (a9 ? CB9_DMA : CB7_DMAWrite) + controller->CurChannel,
-            };
-            cur->Latched_DstAddr = (cur->Latched_DstAddr + cur->DstInc) & cur->DstAddrMask;
+            if (channel->CurrentMode == DMAStart_AudioCap)
+            {
+                newReq.Type = HTRANS_BUSY;
+            }
+            else
+            {
+                if (sys->AGB && (channel->Latched_SrcAddr < 0x02000000))
+                    newReq.Type = HTRANS_BUSY; // gba has weird open bus handling idk
+                else
+                {
+                    newReq.Type = (controller->NonSequential ? HTRANS_NONSEQ : HTRANS_SEQ);
+                    controller->NonSequential = false;
+                }
+                newReq.Addr = channel->Latched_SrcAddr;
+                channel->Latched_SrcAddr = (channel->Latched_SrcAddr + channel->SrcInc) & channel->SrcAddrMask;
+            }
         }
-        cur->SubmitCur++;
-        cur->Latched_NumWords--;
+
+        newReq.Prot = (AHB_HPROT){.Data = true};
+        newReq.Size = (channel->Latched_Width32 ? HSIZE_32 : HSIZE_16);
+
+        channel->Write ^= 1;
+
+        if (channel->SubmitCur >= channel->SubmitMax)
+        {
+            controller->ActiveList &= ~((typeof(controller->ActiveList))1 << controller->CurChannel);
+        }
     }
-    cur->Write ^= 1;
 
-    if (req.Type == trans)
-        controller->NonSequential = false;
+    // submit another request if the controller is still active
+    if (wasActive || controller->InitList)
+    {
+        Bus7_SchedReq(sys, &newReq, now);
+    }
+    controller->Active = wasActive || controller->InitList;
+}
 
-    if (a9) AHB_SchedReq(sys, &req, now);
-    else Bus7_Req(sys, &req, now);
+void DMA7_InitChannel(Console* sys, u8 id, timestamp now)
+{
+    DMA_Channel* cur = &sys->DMA7[id];
+
+    if (cur->Latched_NumWords <= 0)
+    {
+        // CHECKME: idk, where and when things are latched needs testing.
+        if (cur->CR.SourceCR == 3) cur->Latched_SrcAddr = cur->SrcAddr;
+
+        if ((cur->CurrentMode == DMAStart_AGBAudioA)
+         || (cur->CurrentMode == DMAStart_AGBAudioB))
+        {
+            // gba sound mode overrides these settings
+            cur->Latched_SrcAddr &= ~3;
+            cur->Latched_DstAddr &= ~3;
+
+            cur->Latched_NumWords = 4;
+            cur->Latched_Width32 = true;
+        }
+        else
+        {
+            if (cur->CR.DestCR == 3) cur->Latched_DstAddr = cur->DstAddr;
+            if (cur->CR.Width32)
+            {
+                cur->Latched_SrcAddr &= ~3;
+                cur->Latched_DstAddr &= ~3;
+            }
+
+            // checkme: only tested on arm9, and at least there game card dma is really weird,
+            // and sometimes doesn't seem to do any read/writes when misused?
+            // (eg. when the dma doesn't read from the card output fifo)
+            if (cur->CurrentMode == DMAStart_NTRCard)
+                cur->Latched_NumWords = 1;
+            else
+                cur->Latched_NumWords = cur->NumWords;
+            cur->Latched_Width32 = cur->CR.Width32; // idk
+        }
+    }
+
+    cur->SubmitCur = 0;
+    cur->SubmitMax = cur->Latched_NumWords;
+
+    // nds sound dma modes have a max of 4
+    // (TODO: are they actually just forced to always do bursts with lengths of 4)
+    if (cur->CurrentMode == DMAStart_Audio)
+        DS_CLAMP(cur->SubmitMax, >, 4)
+    if (cur->CurrentMode == DMAStart_AudioCap)
+        DS_CLAMP(cur->SubmitMax, >, 4)
+
+    cur->CompleteCur = 0;
+    cur->CompleteMax = cur->SubmitMax*2;
+
+    cur->Write = false;
+
+    sys->DMA7_Controller.InitList &= ~(1 << id);
+
+    // activate channel with 1 cycle delay
+    Sched_AddEvent(sys, now+DSClkSys(1, sys->AGB), Evt_DMA7CAP0Activate+id);
+
+    // start dma controller up
+    if (!sys->DMA7_Controller.Active)
+    {
+        BusReq req = {
+            .Man7 = MAN7_DMA,
+            .CB7 = CB7_DMA,
+            .Type = HTRANS_IDLE,
+        };
+        Bus7_SchedReq(sys, &req, now);
+    }
+    sys->DMA7_Controller.Active = true;
+}
+
+void DMA7_ActivateChannel(Console* sys, u8 id)
+{
+    sys->DMA7_Controller.ActiveList |= (1 << id);
 }
 
 void DMA9_DataCB(Console* sys, BusReq* req, u32 rdata, timestamp now)
@@ -683,7 +614,7 @@ void DMA9_SubmitControl(Console* sys, BusReq* req, timestamp now)
     // if no channel is selected, or we are going to submit a read cycle, then we try to find the highest priority channel
     if ((controller->CurChannel < 0) || !sys->DMA9[controller->CurChannel].Write)
     {
-        controller->CurChannel = stdc_trailing_zeros(controller->ActiveMask); // lowest id wins
+        controller->CurChannel = stdc_trailing_zeros(controller->ActiveList); // lowest id wins
         if (controller->CurChannel == 32) controller->CurChannel = -1;
     }
 
@@ -727,7 +658,7 @@ void DMA9_SubmitControl(Console* sys, BusReq* req, timestamp now)
 
     if (channel->SubmitCur >= channel->SubmitMax)
     {
-        controller->ActiveMask &= ~((typeof(controller->ActiveMask))1 << controller->CurChannel);
+        controller->ActiveList &= ~((typeof(controller->ActiveList))1 << controller->CurChannel);
     }
 }
 
@@ -776,13 +707,18 @@ void DMA9_InitChannel(Console* sys, u8 id, timestamp now)
             cur->Latched_SrcAddr &= ~3;
             cur->Latched_DstAddr &= ~3;
         }
-
-        cur->Latched_NumWords = cur->NumWords;
+        // checkme: game card dma is really weird, and sometimes doesn't seem to do any read/writes when misused?
+        // (eg. when the dma doesn't read from the card output fifo)
+        if (cur->CurrentMode == DMAStart_NTRCard)
+            cur->Latched_NumWords = 1;
+        else
+            cur->Latched_NumWords = cur->NumWords;
         cur->Latched_Width32 = cur->CR.Width32; // idk
     }
 
     cur->SubmitCur = 0;
     cur->SubmitMax = cur->Latched_NumWords;
+
     if (cur->CurrentMode == DMAStart_3DFIFO)
         DS_CLAMP(cur->SubmitMax, >, 112)
 
@@ -812,7 +748,7 @@ void DMA9_InitChannel(Console* sys, u8 id, timestamp now)
 
 void DMA9_ActivateChannel(Console* sys, u8 id)
 {
-    sys->DMA9_Controller.ActiveMask |= (1 << id);
+    sys->DMA9_Controller.ActiveList |= (1 << id);
 }
 
 u32 DMA_IOReadHandler(DMA_Channel* channels, u32 addr)

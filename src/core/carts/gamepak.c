@@ -677,9 +677,9 @@ bool GamePakROMPrefetcher_Drain(Console* sys, timestamp now)
     if (bus->PBuf_NumCur >= bus->PBuf_NumReq)
     {
 #ifdef SANITYCHECK
-        if (bus->PBuf_ADDRS[bus->PBuf_FIFODrain] != (((sys->Bus7.PipeFIFO[sys->Bus7.ReqActivePtr].Addr & ((sys->Bus7.PipeFIFO[sys->Bus7.ReqActivePtr].Size == HSIZE_32) ? ~3 : ~1))>>1) & 0xFFFFFF))
+        if (bus->PBuf_ADDRS[bus->PBuf_FIFODrain] != (((sys->Bus7.ActiveReq.Addr & ((sys->Bus7.ActiveReq.Size == HSIZE_32) ? ~3 : ~1))>>1) & 0xFFFFFF))
         {
-            LogPrint(LOG_EMUBUG, "PREFETCHER ADDR MISMATCH: %08X %08X\n", bus->PBuf_ADDRS[bus->PBuf_FIFODrain], ((sys->Bus7.PipeFIFO[sys->Bus7.ReqActivePtr].Addr & ((sys->Bus7.PipeFIFO[sys->Bus7.ReqActivePtr].Size == HSIZE_32) ? ~3 : ~1))>>1) & 0xFFFFFF);
+            LogPrint(LOG_EMUBUG, "PREFETCHER ADDR MISMATCH: %08X %08X\n", bus->PBuf_ADDRS[bus->PBuf_FIFODrain], ((sys->Bus7.ActiveReq.Addr & ((sys->Bus7.ActiveReq.Size == HSIZE_32) ? ~3 : ~1))>>1) & 0xFFFFFF);
             Sched_AddEvent(sys, now, Evt_DebugBreak);
         }
 #endif
@@ -707,7 +707,7 @@ bool GamePakROMPrefetcher_Drain(Console* sys, timestamp now)
         bus->waiting = false;
 #endif
         bus->PBuf_NumReq = 0xFF;
-        Bus7_FinishTransfer(sys, rdata, true, now, false);
+        Bus7_FinishTransfer(sys, rdata, true, now);
         return true;
     }
     return false;
@@ -818,7 +818,7 @@ void GamePakBus_ROMHandler(Console* sys, timestamp now, u8 waitstate, bool agb, 
         ns  = GamePak_WaitStates[0][a9 ? sys->ExtMemCR_9.GBAROMTimingsNS  : sys->ExtMemCR_7.GBAROMTimingsNS];
         seq = GamePak_WaitStates[1][a9 ? sys->ExtMemCR_9.GBAROMTimingsSeq : sys->ExtMemCR_7.GBAROMTimingsSeq];
     }
-    BusReq* req = (a9 ? &sys->AHB9.Data : &sys->Bus7.PipeFIFO[sys->Bus7.ReqActivePtr]);
+    BusReq* req = (a9 ? &sys->AHB9.Data : &sys->Bus7.ActiveReq);
     BusGamePak* bus = &sys->BusGP;
     GamePak* pak = &sys->GamePak;
 
@@ -993,7 +993,7 @@ void GamePakBus_ROMHandler(Console* sys, timestamp now, u8 waitstate, bool agb, 
         }
     }
     if (a9) AHB_FinishTransfer(sys, rdata, !req->Write, now);
-    else Bus7_FinishTransfer(sys, rdata, !req->Write, now, false);
+    else Bus7_FinishTransfer(sys, rdata, !req->Write, now);
 }
 
 void GamePakBus_RAMHandler(Console* sys, timestamp now, bool agb, bool a9)
@@ -1002,7 +1002,7 @@ void GamePakBus_RAMHandler(Console* sys, timestamp now, bool agb, bool a9)
     if (agb) ns = GamePak_WaitStates[2][sys->ExtMemCR_AGB.PakRAMTimings];
     else     ns = GamePak_WaitStates[0][a9 ? sys->ExtMemCR_9.GBARAMTimings : sys->ExtMemCR_7.GBARAMTimings];
 
-    BusReq* req = (a9 ? &sys->AHB9.Data : &sys->Bus7.PipeFIFO[sys->Bus7.ReqActivePtr]);
+    BusReq* req = (a9 ? &sys->AHB9.Data : &sys->Bus7.ActiveReq);
     BusGamePak* bus = &sys->BusGP;
     GamePak* pak = &sys->GamePak;
 
@@ -1062,5 +1062,5 @@ void GamePakBus_RAMHandler(Console* sys, timestamp now, bool agb, bool a9)
         now += DSClkSys(ns, agb);
     }
     if (a9) AHB_FinishTransfer(sys, rdata, !req->Write, now);
-    else Bus7_FinishTransfer(sys, rdata, !req->Write, now, false);
+    else Bus7_FinishTransfer(sys, rdata, !req->Write, now);
 }

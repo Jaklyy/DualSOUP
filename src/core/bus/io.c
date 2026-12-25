@@ -621,7 +621,7 @@ void IO7_Read(Console* sys, const u32 addr, const timestamp now)
     }
     LogPrint(LOG_IOALL|LOG_ARM7, "IO7 READ: ADDR:%08X RDATA:%08X\n", addr, rdata);
 
-    Bus7_FinishTransfer(sys, rdata, true, now, false);
+    Bus7_FinishTransfer(sys, rdata, true, now);
 }
 
 void IO7_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, const u32 mask)
@@ -836,7 +836,7 @@ void IO7_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, co
     }
     LogPrint(LOG_IOALL|LOG_ARM7, "IO7 WRITE: ADDR:%08X WRDATA:%08X LANES:%08X\n", addr, wrdata, mask);
 
-    Bus7_FinishTransfer(sys, 0, false, now, false);
+    Bus7_FinishTransfer(sys, 0, false, now);
 }
 
 void IO9_Handler(Console* sys, timestamp now)
@@ -850,7 +850,7 @@ void IO9_Handler(Console* sys, timestamp now)
 
 void IO7_Handler(Console* sys, timestamp now)
 {
-    BusReq* req = &sys->Bus7.PipeFIFO[sys->Bus7.ReqActivePtr];
+    BusReq* req = &sys->Bus7.ActiveReq;
     const u32 addr = req->Addr;
 
     if (req->Write) IO7_Write(sys, addr, now, req->WrData, MakeWriteMask(addr, req->Size));

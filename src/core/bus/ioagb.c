@@ -5,7 +5,7 @@
 
 void IOAGB_Read(Console* sys, const u32 addr, const timestamp now)
 {
-    u32 rdata = sys->Bus7.ReadBus;
+    u32 rdata = sys->Bus7.DataBus;
     switch(addr & 0xFF'FF'FC)
     {
     // video A
@@ -55,7 +55,7 @@ void IOAGB_Read(Console* sys, const u32 addr, const timestamp now)
     }
     LogPrint(LOG_IOALL|LOG_ARM7, "IOAGB READ: ADDR:%08X RDATA:%08X\n", addr, rdata);
 
-    Bus7_FinishTransfer(sys, rdata, true, now, false);
+    Bus7_FinishTransfer(sys, rdata, true, now);
 }
 
 void IOAGB_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, const u32 mask)
@@ -159,12 +159,12 @@ void IOAGB_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, 
     }
     LogPrint(LOG_IOALL|LOG_ARM7, "IOAGB WRITE: ADDR:%08X WRDATA:%08X LANES:%08X\n", addr, wrdata, mask);
 
-    Bus7_FinishTransfer(sys, 0, false, now, false);
+    Bus7_FinishTransfer(sys, 0, false, now);
 }
 
 void IOAGB_Handler(Console* sys, timestamp now)
 {
-    BusReq* req = &sys->Bus7.PipeFIFO[sys->Bus7.ReqActivePtr];
+    BusReq* req = &sys->Bus7.ActiveReq;
     const u32 addr = req->Addr;
 
     if (req->Write) IOAGB_Write(sys, addr, now, req->WrData, MakeWriteMask(addr, req->Size));

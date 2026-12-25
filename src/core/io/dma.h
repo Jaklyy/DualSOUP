@@ -138,8 +138,8 @@ typedef struct
 typedef struct
 {
     bool Busy;
-    u32 InitMask;
-    u32 ActiveMask;
+    u32 InitList;
+    u32 ActiveList;
     s8 CurChannel;
     bool AnyReadHadWaitstates;
     bool ReadBusyDone;
@@ -161,13 +161,12 @@ void StartDMA(Console* sys, timestamp start, u8 mode, bool a9);
 void StartDMAImmediate(Console* sys, timestamp start, u8 id, bool a9);
 void StartSoundCapDMA(Console* sys, u8 id, timestamp start);
 void StartSoundDMA(Console* sys, u8 id, timestamp start);
-timestamp DMA_GetNext(Console* sys, const timestamp now, const bool sync, const bool a9);
-
-void DMA_RDataHack(Console* sys, const u8 id, const bool a9, const u32 rdata, const timestamp len);
-void DMA_CompPost(Console* sys, timestamp now, const u8 id, const DMA_CBType cb, const bool a9);
-void DMA_Step(Console* sys, timestamp now, const bool a9);
 
 typedef struct BusReq BusReq;
+
+void DMA7_Step(Console* sys, const BusReq* req, u32 rdata, timestamp now);
+void DMA7_InitChannel(Console* sys, u8 id, timestamp now);
+void DMA7_ActivateChannel(Console* sys, u8 id);
 
 void DMA9_DataCB(Console* sys, BusReq* req, u32 rdata, timestamp now);
 void DMA9_SubmitControl(Console* sys, BusReq* req, timestamp now);
