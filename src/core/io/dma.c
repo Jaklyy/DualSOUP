@@ -46,7 +46,6 @@ void DMA_Init(Console* sys)
 void StartDMA(Console* sys, timestamp start, DMA_StartModes mode, bool a9)
 {
     DMA_Channel* normalChannels = (a9 ? &sys->DMA9[DMA9_NormalBase] : &sys->DMA7[DMA7_NormalBase]);
-    DMA_Controller* controller = (a9 ? &sys->DMA9_Controller : &sys->DMA7_Controller);
     for (u64 i = 0; i < (a9 ? DMA9_NumNormal : DMA7_NumNormal); i++)
     {
         DMA_Channel* cur = &normalChannels[i];
@@ -65,7 +64,6 @@ void StartDMA(Console* sys, timestamp start, DMA_StartModes mode, bool a9)
                     LogPrint(LOG_DMA|LOG_ODD, "DMA%c: channel already going??? errchan:%"PRIu64" chanmode: %s\n", (a9 ? '9' : '7'), i, DMA_StartModes_Names[cur->CurrentMode]);
                 continue;
             }
-            controller->InitList |= (1 << (i + DMA7_NormalBase));
             Sched_AddEvent(sys, start, Evt_DMA70Init + i);
         }
         else
@@ -89,7 +87,6 @@ void StartDMA(Console* sys, timestamp start, DMA_StartModes mode, bool a9)
 void StartDMAImmediate(Console* sys, timestamp start, u8 id, bool a9)
 {
     DMA_Channel* channel = (a9 ? &sys->DMA9[DMA9_NormalBase+id] : &sys->DMA7[DMA7_NormalBase+id]);
-    DMA_Controller* controller = (a9 ? &sys->DMA9_Controller : &sys->DMA7_Controller);
 
     if (!channel->CR.Enable) return;
     if (channel->CurrentMode != DMAStart_Immediate) return;
@@ -101,7 +98,6 @@ void StartDMAImmediate(Console* sys, timestamp start, u8 id, bool a9)
                 LogPrint(LOG_DMA|LOG_ODD, "DMA%c: channel already going??? errchan:%"PRIu8" chanmode: %s\n", (a9 ? '9' : '7'), id, DMA_StartModes_Names[channel->CurrentMode]);
                 return;
             }
-            controller->InitList |= (1 << (id + DMA7_NormalBase));
             Sched_AddEvent(sys, start, Evt_DMA70Init + id);
         }
         else
@@ -119,26 +115,22 @@ void StartDMAImmediate(Console* sys, timestamp start, u8 id, bool a9)
 void StartSoundCapDMA(Console* sys, u8 id, timestamp start)
 {
     DMA_Channel* cur = &sys->DMA7[id+DMA7_SoundCapBase];
-    DMA_Controller* controller = &sys->DMA7_Controller;
 
     if (!cur->CR.Enable) return;
     if (cur->CompleteCur != cur->CompleteMax) // CHECKME
         return LogPrint(LOG_DMA|LOG_ODD, "DMA SNDCAP: channel already going??? errchan:%"PRIu8" chanmode: %s\n", id, DMA_StartModes_Names[cur->CurrentMode]);
 
-    controller->InitList |= (1 << (id+DMA7_SoundCapBase));
     Sched_AddEvent(sys, start, Evt_DMA7CAP0Init + id);
 }
 
 void StartSoundDMA(Console* sys, u8 id, timestamp start)
 {
     DMA_Channel* cur = &sys->DMA7[id+DMA7_SoundBase];
-    DMA_Controller* controller = &sys->DMA7_Controller;
 
     if (!cur->CR.Enable) return;
     if (cur->CompleteCur != cur->CompleteMax) // CHECKME
         return LogPrint(LOG_DMA|LOG_ODD, "DMA SND: channel already going??? errchan:%"PRIu8" chanmode: %s\n", id, DMA_StartModes_Names[cur->CurrentMode]);
 
-    controller->InitList |= (1 << (id+DMA7_SoundBase));
     Sched_AddEvent(sys, start, Evt_DMA7SND0Init + id);
 }
 
@@ -378,7 +370,6 @@ void DMA7_Step(Console* sys, const BusReq* req, u32 rdata, timestamp now)
             if (channel->QueuedRestart && channel->CR.Enable)
             {
                 channel->QueuedRestart = false;
-                controller->InitList |= ((typeof(controller->InitList))1 << controller->CurChannel);
                 Sched_AddEvent(sys, now, Evt_DMA7CAP0Init + controller->CurChannel);
             }
             else channel->QueuedRestart = false;
@@ -412,7 +403,6 @@ void DMA7_Step(Console* sys, const BusReq* req, u32 rdata, timestamp now)
 
     // step active dma channel
 
-    bool wasActive = controller->ActiveList;
     // if no channel active submit an idle cycle
     if (controller->CurChannel < 0)
     {
@@ -475,12 +465,21 @@ void DMA7_Step(Console* sys, const BusReq* req, u32 rdata, timestamp now)
         }
     }
 
+    if (!controller->Active) controller->TrueActive = false;
+
     // submit another request if the controller is still active
-    if (wasActive || controller->InitList)
+    if (controller->Active)
     {
         Bus7_SchedReq(sys, &newReq, now);
+
+        // do an extra access after the dma completes
+        // i dont think i needed this before the rewrite so idk what happened
+        if (controller->RequestQueue == 0)
+        {
+            controller->Active = false;
+        }
+        else controller->RequestQueue--;
     }
-    controller->Active = wasActive || controller->InitList;
 }
 
 void DMA7_InitChannel(Console* sys, u8 id, timestamp now)
@@ -535,16 +534,17 @@ void DMA7_InitChannel(Console* sys, u8 id, timestamp now)
     cur->CompleteCur = 0;
     cur->CompleteMax = cur->SubmitMax*2;
 
-    cur->Write = false;
+    sys->DMA7_Controller.RequestQueue += cur->SubmitMax*2;
 
-    sys->DMA7_Controller.InitList &= ~(1 << id);
+    cur->Write = false;
 
     // activate channel with 1 cycle delay
     Sched_AddEvent(sys, now+DSClkSys(1, sys->AGB), Evt_DMA7CAP0Activate+id);
 
     // start dma controller up
-    if (!sys->DMA7_Controller.Active)
+    if (!sys->DMA7_Controller.TrueActive)
     {
+        sys->DMA7_Controller.TrueActive = true;
         BusReq req = {
             .Man7 = MAN7_DMA,
             .CB7 = CB7_DMA,
@@ -669,7 +669,7 @@ bool DMA9_GrantCB(Console* sys, timestamp now)
     // submit another request if the controller is still active
     if (controller->Active)
     {
-        sys->DMA9_Controller.Active = true;
+        controller->Active = true;
         BusReq req = {
             .Man9 = MAN9_DMA,
             .CB = CB9_DMA,
@@ -678,11 +678,11 @@ bool DMA9_GrantCB(Console* sys, timestamp now)
         AHB_SchedReq(sys, &req, now);
 
         // dma controller seems to hold hreq for one extra cycle
-        if (sys->DMA9_Controller.RequestQueue == 0)
+        if (controller->RequestQueue == 0)
         {
             controller->Active = false;
         }
-        else sys->DMA9_Controller.RequestQueue--;
+        else controller->RequestQueue--;
         return false;
     }
     // dma jank: this is an attempt to model the fact that hreq is seemingly held for one cycle too long?
