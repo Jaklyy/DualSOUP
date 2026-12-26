@@ -72,7 +72,7 @@ void Sched_Log(Console* sys)
     do
     {
         evt = sched->Next[evt];
-        printf("%02i: %016lX\n", evt, sched->Times[evt]);
+        printf("%s: %016lX\n", Scheduler_Events_Names[evt], sched->Times[evt]);
     } while(sched->Next[evt] != Evt_Invalid);
 #endif
 }
