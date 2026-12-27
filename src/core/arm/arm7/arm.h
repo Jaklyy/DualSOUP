@@ -56,6 +56,7 @@ typedef struct
     A7TDMI_PostMem PostMem;
     bool BusGo;
     bool Clk16;
+    s8 IRQPipeline;
 } ARM7TDMI;
 
 // ensure casting between the two types works as expected

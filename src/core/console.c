@@ -711,7 +711,10 @@ void Console_WakeSleep(Console* sys, timestamp now)
 void IRQ7_Update(Console* sys, const timestamp now)
 {
     // send irq to arm7
-    sys->A7TDMI.ARM.InterruptRequest = (sys->IME7 && (sys->IF7 & sys->IE7));
+    if (sys->IME7 && (sys->IF7 & sys->IE7))
+        sys->A7TDMI.IRQPipeline |= (1<<7);
+    else
+        sys->A7TDMI.IRQPipeline &= ~(1<<7);
 
     // gba/nds uses an external mechanism for power saving for the arm7tdmi
     if (sys->A7ClkDisable && Console_CheckARM7Wake(sys))

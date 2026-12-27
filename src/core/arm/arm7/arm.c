@@ -121,15 +121,20 @@ void A7TDMI_SetReg(ARM7TDMI* a7tdmi, const int reg, u32 val)
 
 void A7TDMI_ExecuteCycles(ARM7TDMI* a7tdmi, const u32 execute)
 {
+    a7tdmi->IRQPipeline >>= execute;
     cpu->Timestamp += DSClkSys(execute, a7tdmi->Clk16);
     // NOTE: internally arm7tdmi instruction bursts are weird due to mixed sequential + idle cycles?
     // they seem to just be handled as nonsequential though...
     cpu->CodeSeq = (execute == 0);
 }
 
+// there seems to be an MCLK (cpu clock) gated irq synchronizer of sorts?
+// it seems to delay it by 3 (4? the manual seems to imply a range?) MCLK cycles
+// this isn't quite implemented correctly here, but it sort of works correctly...?
+// its hard to tell how the timings work out exactly due to how they interact with the rest of the system
 [[nodiscard]] bool A7TDMI_CheckInterrupts(ARM7TDMI* a7tdmi)
 {
-    if (!cpu->CPSR.IRQDisable && cpu->InterruptRequest)
+    if (!cpu->CPSR.IRQDisable && (a7tdmi->IRQPipeline & (1<<3)))
     {
         A7TDMI_InterruptRequest(a7tdmi);
         return true;

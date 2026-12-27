@@ -120,6 +120,8 @@ void A7TDMI_DataPost(ARM7TDMI* a7tdmi, const timestamp now, u32 rdata)
 
     pass->NumFetchCompleted++;
 
+    a7tdmi->IRQPipeline >>= 1;
+
     if (pass->NumFetchCompleted != pass->NumFetch)
     {
         pass->Addr += 4;
@@ -161,6 +163,8 @@ void A7TDMI_InstrReadPost(ARM7TDMI* a7tdmi, const timestamp now, u32 rdata)
                                 .Addr = cpu->PC,
                                 .Aborted = false, // only used in theory
                                 .CoprocPriv = false}; // this is for an arm9 specific bug
+
+    a7tdmi->IRQPipeline >>= 1;
 
     if (cpu->FlushProg > 0)
     {
