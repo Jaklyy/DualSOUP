@@ -363,7 +363,10 @@ void IO9_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, co
 
     case 0x00'00'04:
         MaskedWrite(sys->DispStatRW9.Raw, wrdata, mask & 0xFFB8);
+        // handle vcount match updates
+        u16 oldtarget = sys->TargetVCount9;
         sys->TargetVCount9 = (sys->DispStatRW9.VCountMSB << 8) | sys->DispStatRW9.VCountLSB;
+        if (oldtarget != sys->TargetVCount9) Sched_AddEvent(sys, now+DSClk33(1), Evt_UpdateVMatch9);
 
         if (mask & 0xFFFF0000)
         {
@@ -630,7 +633,10 @@ void IO7_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, co
     {
     case 0x00'00'04:
         MaskedWrite(sys->DispStatRW7.Raw, wrdata, mask & 0xFFB8);
+        // handle vcount match updates
+        u16 oldtarget = sys->TargetVCount7;
         sys->TargetVCount7 = (sys->DispStatRW7.VCountMSB << 8) | sys->DispStatRW7.VCountLSB;
+        if (oldtarget != sys->TargetVCount7) Sched_AddEvent(sys, now+DSClk33(1), Evt_UpdateVMatch7);
 
         if (mask & 0xFFFF0000)
         {

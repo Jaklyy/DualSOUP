@@ -69,6 +69,22 @@ void PPU_Skip(Console* sys, const timestamp now)
 #endif
 }
 
+void VCountMatch_Update(Console* sys, timestamp now, const bool agb, const bool a9)
+{
+    if (a9)
+    {
+        bool prev = sys->DispStatRO9.VCountMatch;
+        sys->DispStatRO9.VCountMatch = (sys->TargetVCount9 == sys->VCount);
+        if (sys->DispStatRW9.VCountMatchIRQ && (!prev && sys->DispStatRO9.VCountMatch)) Sched_AddEvent(sys, now+DSClk33(2), Evt_IRQ9_VCount);
+    }
+    else
+    {
+        bool prev = sys->DispStatRO7.VCountMatch;
+        sys->DispStatRO7.VCountMatch = (sys->TargetVCount7 == (agb ? sys->VCountAGB : sys->VCount));
+        if (sys->DispStatRW7.VCountMatchIRQ && (!prev && sys->DispStatRO7.VCountMatch)) Sched_AddEvent(sys, now+DSClkSys(2, agb), Evt_IRQ7_VCount); // checkme: delay?
+    }
+}
+
 void LCD_HBlank(Console* sys, timestamp now)
 {
     // set hblank flag
@@ -78,7 +94,7 @@ void LCD_HBlank(Console* sys, timestamp now)
         PPU_SetTarget(sys, now);
     if (sys->VCount < 192)
     {
-        Sched_AddEvent(sys, now+DSClk33(2+1), Evt_DRQ9_HBlank); // checkme: delay?
+        Sched_AddEvent(sys, now+DSClk33(2+1), Evt_DRQ9_HBlank); // delay seems to be within 1 cycle of correct
         PPU_SetTarget(sys, now);
     }
     if (sys->VCount == 191)
@@ -93,8 +109,8 @@ void LCD_HBlank(Console* sys, timestamp now)
         Sched_AddEvent(sys, now, Evt_EndFrame);
     }
     // schedule irq
-    if (sys->DispStatRW9.HBlankIRQ) Sched_AddEvent(sys, now, Evt_IRQ9_HBlank); // CHECKME: delay?
-    if (sys->DispStatRW7.HBlankIRQ) Sched_AddEvent(sys, now, Evt_IRQ7_HBlank); // CHECKME: delay?
+    if (sys->DispStatRW9.HBlankIRQ) Sched_AddEvent(sys, now + DSClk33(2), Evt_IRQ9_HBlank);
+    if (sys->DispStatRW7.HBlankIRQ) Sched_AddEvent(sys, now + DSClk33(2), Evt_IRQ7_HBlank); // CHECKME: delay?
 
     // schedule scanline start
     Sched_AddEvent(sys, now + DSClk33(NTRHBlank_Cycles), Evt_Scanline);
@@ -170,11 +186,8 @@ void LCD_Scanline(Console* sys, timestamp now)
         sys->VCountUpdate7 = false;
     }
 
-    // vcount match
-    sys->DispStatRO7.VCountMatch = (sys->TargetVCount7 == sys->VCount);
-    if (sys->DispStatRW7.VCountMatchIRQ && (sys->TargetVCount7 == sys->VCount)) Sched_AddEvent(sys, now+DSClk33(2), Evt_IRQ7_VCount); // checkme: delay?
-    sys->DispStatRO9.VCountMatch = (sys->TargetVCount9 == sys->VCount);
-    if (sys->DispStatRW9.VCountMatchIRQ && (sys->TargetVCount9 == sys->VCount)) Sched_AddEvent(sys, now+DSClk33(2), Evt_IRQ9_VCount); // checkme: delay?
+    Sched_AddEvent(sys, now+DSClk33(1), Evt_UpdateVMatch7);
+    Sched_AddEvent(sys, now+DSClk33(1), Evt_UpdateVMatch9);
 
     // schedule hblank
     Sched_AddEvent(sys, now + DSClk33(NTRActiveRender_Cycles), Evt_HBlank);
@@ -188,7 +201,7 @@ void LCDAGB_HBlank(Console* sys, timestamp now)
         PPU_SetTarget(sys, now);
     if (sys->VCountAGB < 160)
     {
-        Sched_AddEvent(sys, now+DSClk33(2+1), Evt_DRQ7_HBlank); // checkme: delay?
+        Sched_AddEvent(sys, now+DSClk16(2+1), Evt_DRQ7_HBlank); // checkme: delay?
         PPU_SetTarget(sys, now);
     }
     if (sys->VCountAGB == 160)
@@ -203,7 +216,7 @@ void LCDAGB_HBlank(Console* sys, timestamp now)
         Sched_AddEvent(sys, now, Evt_EndFrame);
     }
     // schedule irq
-    if (sys->DispStatRW7.HBlankIRQ) Sched_AddEvent(sys, now, Evt_IRQ7_HBlank); // CHECKME: delay?
+    if (sys->DispStatRW7.HBlankIRQ) Sched_AddEvent(sys, now+DSClk16(2), Evt_IRQ7_HBlank); // CHECKME: delay?
 
     // schedule scanline start
     Sched_AddEvent(sys, now + DSClk16(AGBHBlank_Cycles), Evt_AGBScanline);
@@ -233,7 +246,7 @@ void LCDAGB_Scanline(Console* sys, timestamp now)
 
         // schedule irq
         if (sys->DispStatRW7.VBlankIRQ) Sched_AddEvent(sys, now+DSClk16(2), Evt_IRQ7_VBlank); // CHECKME: delay correct for arm7 too?
-        Sched_AddEvent(sys, now+DSClk33(2+1), Evt_DRQ7_VBlank); // checkme: delay?
+        Sched_AddEvent(sys, now+DSClk16(2+1), Evt_DRQ7_VBlank); // checkme: delay?
 
 #ifndef SINGLETHREADRASTER
         SWRen_Sync(sys, now);
@@ -250,9 +263,7 @@ void LCDAGB_Scanline(Console* sys, timestamp now)
         sys->DispStatRO7.HBlank = false;
     }
 
-    // vcount match
-    sys->DispStatRO7.VCountMatch = (sys->TargetVCount7 == sys->VCountAGB);
-    if (sys->DispStatRW7.VCountMatchIRQ && (sys->TargetVCount7 == sys->VCountAGB)) Sched_AddEvent(sys, now+DSClk16(2), Evt_IRQ7_VCount); // checkme: delay?
+    Sched_AddEvent(sys, now+DSClk16(1), Evt_UpdateVMatchAGB);
 
     // schedule hblank
     Sched_AddEvent(sys, now + DSClk16(AGBActiveRender_Cycles), Evt_AGBHBlank);

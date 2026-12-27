@@ -13,6 +13,8 @@ void PPU_Sync(Console* sys, timestamp now);
 void PPU_Wait(Console* sys, const timestamp now);
 void PPU_Skip(Console* sys, const timestamp now);
 
+void VCountMatch_Update(Console* sys, timestamp now, const bool agb, const bool a9);
+
 void LCD_HBlank(Console* sys, timestamp now);
 void LCD_Scanline(Console* sys, timestamp now);
 void LCDAGB_HBlank(Console* sys, timestamp now);

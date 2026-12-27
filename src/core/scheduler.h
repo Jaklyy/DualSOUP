@@ -17,6 +17,11 @@ ENUMPH(PPUSync) \
 ENUMPH(StartSleep) \
 ENUMPH(WakeSleep) \
  \
+ENUMPH(UpdateVMatch7) ENUMPH(UpdateVMatch9) ENUMPH(UpdateVMatchAGB) \
+ \
+ENUMPH(Scanline) ENUMPH(HBlank) \
+ENUMPH(AGBScanline) ENUMPH(AGBHBlank) \
+ \
 ENUMPH(UpdateIRQ9) \
 ENUMPH(UpdateIRQ7) \
  \
@@ -106,8 +111,6 @@ ENUMPH(MixAudio) \
 ENUMPH(IO9) ENUMPH(IO7) ENUMPH(IOAGB) \
 ENUMPH(MainRAM) \
  \
-ENUMPH(Scanline) ENUMPH(HBlank) \
-ENUMPH(AGBScanline) ENUMPH(AGBHBlank) \
 ENUMPH(CardROM) ENUMPH(CardSPI9) ENUMPH(CardSPI7) \
  \
 ENUMPH(ConsolePowerOff) \

@@ -185,6 +185,15 @@ Core_Ret Sched_RunEvent(Console* sys)
     case Evt_StartSleep:    Console_StartSleep(sys, now); break;
     case Evt_WakeSleep:     Console_WakeSleep(sys, now); break;
 
+    case Evt_UpdateVMatch7:     VCountMatch_Update(sys, now, false, false); break;
+    case Evt_UpdateVMatch9:     VCountMatch_Update(sys, now, false, true); break;
+    case Evt_UpdateVMatchAGB:   VCountMatch_Update(sys, now, true, false); break;
+
+    case Evt_Scanline:      LCD_Scanline(sys, now); break;
+    case Evt_HBlank:        LCD_HBlank(sys, now); break;
+    case Evt_AGBScanline:   LCDAGB_Scanline(sys, now); break;
+    case Evt_AGBHBlank:     LCDAGB_HBlank(sys, now); break;
+
     case Evt_IRQ9_VBlank
      ... Evt_IRQ9_Time3:    IF9_Set(sys, (evt - Evt_IRQ9_VBlank + IRQ_VBlank), now); break;
     case Evt_IRQ9_DMA0
@@ -285,10 +294,6 @@ Core_Ret Sched_RunEvent(Console* sys)
     case Evt_IOAGB:         IOAGB_Handler(sys, now); break;
     case Evt_MainRAM:       MainRAM_Run(sys, now); break;
 
-    case Evt_Scanline:      LCD_Scanline(sys, now); break;
-    case Evt_HBlank:        LCD_HBlank(sys, now); break;
-    case Evt_AGBScanline:   LCDAGB_Scanline(sys, now); break;
-    case Evt_AGBHBlank:     LCDAGB_HBlank(sys, now); break;
     case Evt_CardROM:       GameCard_HandleSchedulingROM(sys, now); break;
     case Evt_CardSPI9:      GameCard_SPIFinish(sys, true); break;
     case Evt_CardSPI7:      GameCard_SPIFinish(sys, false); break;

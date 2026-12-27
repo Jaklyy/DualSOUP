@@ -70,7 +70,10 @@ void IOAGB_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, 
 
     case 0x00'00'04:
         MaskedWrite(sys->DispStatRW7.Raw, wrdata, mask & 0xFF38);
+        // handle vcount match updates
+        u16 oldtarget = sys->TargetVCount7;
         sys->TargetVCount7 = sys->DispStatRW7.VCountLSB;
+        if (oldtarget != sys->TargetVCount7) Sched_AddEvent(sys, now+DSClk16(1), Evt_UpdateVMatchAGB);
         break;
 
     case 0x00'00'60
