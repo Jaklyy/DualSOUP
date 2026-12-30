@@ -1318,7 +1318,7 @@ void Bus7_Step(Console* sys, timestamp now)
     // check if manual reschedule is needed
     if (needResched)
     {
-        if ((bus->ActiveReq.Man != MAN_NONE) || bus->RequestList)
+        if ((bus->ActiveReq.Man != MAN_NONE) || reqlista7deny)
             Sched_AddEvent(sys, now+DSClkSys(1, sys->AGB), Evt_Bus7);
         else // assume endless 0 wait idle cycles; put bus to 'sleep' to save on performance; allow any new request to restart the bus loop.
             bus->BlockResched = false;
