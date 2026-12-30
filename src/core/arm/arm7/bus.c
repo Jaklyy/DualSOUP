@@ -72,6 +72,8 @@ void A7TDMI_InstrReadActual(ARM7TDMI* a7tdmi, const timestamp now)
         .Type = (nseq ? HTRANS_NONSEQ : HTRANS_SEQ),
         .CB = CB7_7TDMIInstr,
     };
+    Sched_AddEventIfEarlier(a7tdmi->ARM.Sys, now, Evt_A7SampleIRQLock);
+
     Bus7_SchedReq(a7tdmi->ARM.Sys, &req, now);
 }
 
@@ -108,6 +110,8 @@ void A7TDMI_DataWriteActual(ARM7TDMI* a7tdmi, const timestamp now)
         .Type = ((pass->NumFetchCompleted == 0) ? HTRANS_NONSEQ : HTRANS_SEQ),
         .CB = CB7_7TDMIData,
     };
+    if ((pass->NumFetchCompleted + 1) == pass->NumFetch)
+        Sched_AddEventIfEarlier(a7tdmi->ARM.Sys, now, Evt_A7SampleIRQ);
     Bus7_SchedReq(a7tdmi->ARM.Sys, &req, now);
 }
 
@@ -119,8 +123,6 @@ void A7TDMI_DataPost(ARM7TDMI* a7tdmi, const timestamp now, u32 rdata)
         pass->RData[pass->NumFetchCompleted] = rdata;
 
     pass->NumFetchCompleted++;
-
-    a7tdmi->IRQPipeline >>= 1;
 
     if (pass->NumFetchCompleted != pass->NumFetch)
     {
@@ -163,8 +165,6 @@ void A7TDMI_InstrReadPost(ARM7TDMI* a7tdmi, const timestamp now, u32 rdata)
                                 .Addr = cpu->PC,
                                 .Aborted = false, // only used in theory
                                 .CoprocPriv = false}; // this is for an arm9 specific bug
-
-    a7tdmi->IRQPipeline >>= 1;
 
     if (cpu->FlushProg > 0)
     {

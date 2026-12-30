@@ -121,20 +121,39 @@ void A7TDMI_SetReg(ARM7TDMI* a7tdmi, const int reg, u32 val)
 
 void A7TDMI_ExecuteCycles(ARM7TDMI* a7tdmi, const u32 execute)
 {
-    a7tdmi->IRQPipeline >>= execute;
-    cpu->Timestamp += DSClkSys(execute, a7tdmi->Clk16);
+    if (execute > 0)
+    {
+        cpu->Timestamp += DSClkSys(execute, a7tdmi->Clk16);
+        Sched_AddEventIfEarlier(a7tdmi->ARM.Sys, cpu->Timestamp, Evt_A7SampleIRQ);
+    }
     // NOTE: internally arm7tdmi instruction bursts are weird due to mixed sequential + idle cycles?
     // they seem to just be handled as nonsequential though...
     cpu->CodeSeq = (execute == 0);
 }
 
-// there seems to be an MCLK (cpu clock) gated irq synchronizer of sorts?
-// it seems to delay it by 3 (4? the manual seems to imply a range?) MCLK cycles
-// this isn't quite implemented correctly here, but it sort of works correctly...?
-// its hard to tell how the timings work out exactly due to how they interact with the rest of the system
+// irq polling is based on the implementation used in nba
+// 1. irq is sampled at the start of the last cpu (aka. MCLK) cycle of the previous instruction
+// 2. code fetch to old pc is completed (it was committed to on the prior cycle)
+// 3. branch to irq vector
+
+// note: the way its handled here has a bit of jank due to how code fetches are handled
+// code fetches have to save the prior raise state and check for it themselves
+// since the start of the code fetch is also the first cycle of single cycle instructions
+// this could probably be handled differently if the decode pipeline stage was actually modelled, but it isn't
+void A7TDMI_SampleIRQ(ARM7TDMI* a7tdmi)
+{
+    a7tdmi->IRQSampled = cpu->InterruptRequest && !cpu->CPSR.IRQDisable;
+}
+
+void A7TDMI_SampleIRQLock(ARM7TDMI* a7tdmi)
+{
+    a7tdmi->IRQRaise = a7tdmi->IRQSampled;
+    a7tdmi->IRQSampled = cpu->InterruptRequest && !cpu->CPSR.IRQDisable;
+}
+
 [[nodiscard]] bool A7TDMI_CheckInterrupts(ARM7TDMI* a7tdmi)
 {
-    if (!cpu->CPSR.IRQDisable && (a7tdmi->IRQPipeline & (1<<3)))
+    if (a7tdmi->IRQRaise)
     {
         A7TDMI_InterruptRequest(a7tdmi);
         return true;

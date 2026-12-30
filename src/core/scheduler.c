@@ -208,6 +208,9 @@ Core_Ret Sched_RunEvent(Console* sys)
     case Evt_IRQ7_Lid
      ... Evt_IRQ7_WiFi:     IF7_Set(sys, (evt - Evt_IRQ7_Lid + IRQ_LidOpen), now); break;
 
+    case Evt_A7SampleIRQ:       A7TDMI_SampleIRQ(&sys->A7TDMI); break;
+    case Evt_A7SampleIRQLock:   A7TDMI_SampleIRQLock(&sys->A7TDMI); break;
+
     case Evt_DRQ9_Immediate0:   StartDMAImmediate(sys, now, 0, true); break;
     case Evt_DRQ9_Immediate1:   StartDMAImmediate(sys, now, 1, true); break;
     case Evt_DRQ9_Immediate2:   StartDMAImmediate(sys, now, 2, true); break;

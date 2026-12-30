@@ -46,6 +46,8 @@ ENUMPH(IRQ7_Lid) \
 ENUMPH(IRQ7_SPI) \
 ENUMPH(IRQ7_WiFi) \
  \
+ENUMPH(A7SampleIRQ) ENUMPH(A7SampleIRQLock) \
+ \
 ENUMPH(DRQ9_Immediate0) \
 ENUMPH(DRQ9_Immediate1) \
 ENUMPH(DRQ9_Immediate2) \

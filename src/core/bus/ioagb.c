@@ -106,7 +106,7 @@ void IOAGB_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, 
 
     case 0x00'02'08:
         MaskedWrite(sys->IME7, wrdata, mask & 1);
-        Sched_AddEvent(sys, now+DSClk16(1), Evt_UpdateIRQ7);
+        Sched_AddEvent(sys, now+DSClk16(3), Evt_UpdateIRQ7);
         break;
 
     case 0x00'03'00:

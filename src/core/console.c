@@ -711,10 +711,7 @@ void Console_WakeSleep(Console* sys, timestamp now)
 void IRQ7_Update(Console* sys, const timestamp now)
 {
     // send irq to arm7
-    if (sys->IME7 && (sys->IF7 & sys->IE7))
-        sys->A7TDMI.IRQPipeline |= (1<<7);
-    else
-        sys->A7TDMI.IRQPipeline &= ~(1<<7);
+    sys->A7TDMI.ARM.InterruptRequest = (sys->IME7 && (sys->IF7 & sys->IE7));
 
     // gba/nds uses an external mechanism for power saving for the arm7tdmi
     if (sys->A7ClkDisable && Console_CheckARM7Wake(sys))
@@ -729,14 +726,14 @@ void IRQ7_Update(Console* sys, const timestamp now)
 void IF7_Clear(Console* sys, u32 wrdata, const timestamp now)
 {
     sys->IF7 &= ~wrdata | sys->IF7Persist;
-    Sched_AddEventIfEarlier(sys, now+DSClkSys(1, sys->AGB), Evt_UpdateIRQ7);
+    Sched_AddEventIfEarlier(sys, now+DSClkSys(3, sys->AGB), Evt_UpdateIRQ7);
 }
 
 void IF7_Set(Console* sys, const IRQIDs id, const timestamp now)
 {
     sys->IF7 |= (u64)1<<id;
     sys->IF7Persist |= ((u64)1<<id) & IRQ7_LevelSens;
-    Sched_AddEventIfEarlier(sys, now+DSClkSys(1, sys->AGB), Evt_UpdateIRQ7);
+    Sched_AddEventIfEarlier(sys, now+DSClkSys(2, sys->AGB), Evt_UpdateIRQ7);
 }
 
 void Console_WriteInputIRQ(Console* sys, const u16 newVal, const u16 mask, const timestamp now, const bool a9)

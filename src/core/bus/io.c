@@ -722,11 +722,11 @@ void IO7_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, co
 
     case 0x00'02'08:
         MaskedWrite(sys->IME7, wrdata, mask & 1);
-        Sched_AddEventIfEarlier(sys, now+DSClk33(1), Evt_UpdateIRQ7);
+        Sched_AddEventIfEarlier(sys, now+DSClk33(3), Evt_UpdateIRQ7);
         break;
     case 0x00'02'10:
         MaskedWrite(sys->IE7, wrdata, mask & 0x01DF3FFF);
-        Sched_AddEventIfEarlier(sys, now+DSClk33(1), Evt_UpdateIRQ7);
+        Sched_AddEventIfEarlier(sys, now+DSClk33(3), Evt_UpdateIRQ7);
         break;
     case 0x00'02'14: IF7_Clear(sys, wrdata & mask, now); break;
 

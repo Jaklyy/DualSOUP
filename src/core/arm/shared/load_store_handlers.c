@@ -239,8 +239,8 @@ void A7TDMI_LDR_Post(ARM7TDMI* a7tdmi)
 
     A7TDMI_SetReg(a7tdmi, rd, rdata);
 
-    a7tdmi->ARM.CodeSeq = false;
-    A7TDMI_InstrRead(a7tdmi, a7tdmi->ARM.Timestamp+DSClkSys(1, a7tdmi->Clk16));
+    A7TDMI_ExecuteCycles(a7tdmi, 1);
+    A7TDMI_InstrRead(a7tdmi, a7tdmi->ARM.Timestamp);
 }
 
 void ARM_STM(ARM* cpu, u32 addr, u16 rlist, u32 wbaddr, u32 baserestore, u8 rn, bool writeback, bool special)
@@ -553,8 +553,8 @@ void A7TDMI_LDM_Post(ARM7TDMI* a7tdmi)
     if (pass->Special && !(pass->RListOrig >> 15)) // user regs ldm; hacky
         ARM_SetMode(&a7tdmi->ARM, oldmode);
 
-    a7tdmi->ARM.CodeSeq = false;
-    A7TDMI_InstrRead(a7tdmi, a7tdmi->ARM.Timestamp+DSClkSys(1, a7tdmi->Clk16));
+    A7TDMI_ExecuteCycles(a7tdmi, 1);
+    A7TDMI_InstrRead(a7tdmi, a7tdmi->ARM.Timestamp);
 }
 
 void A9ES_SWPLoad_Post(ARM946ES* a9es)
@@ -632,6 +632,6 @@ void A7TDMI_SWPStore_Post(ARM7TDMI* a7tdmi)
 
     A7TDMI_SetReg(a7tdmi, rd, rdata);
 
-    a7tdmi->ARM.CodeSeq = false;
-    A7TDMI_InstrRead(a7tdmi, a7tdmi->ARM.Timestamp+DSClkSys(1, a7tdmi->Clk16));
+    A7TDMI_ExecuteCycles(a7tdmi, 1);
+    A7TDMI_InstrRead(a7tdmi, a7tdmi->ARM.Timestamp);
 }

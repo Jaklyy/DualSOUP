@@ -56,7 +56,8 @@ typedef struct
     A7TDMI_PostMem PostMem;
     bool BusGo;
     bool Clk16;
-    s8 IRQPipeline;
+    bool IRQSampled;
+    bool IRQRaise;
 } ARM7TDMI;
 
 // ensure casting between the two types works as expected
@@ -97,6 +98,8 @@ void A7TDMI_SetReg(ARM7TDMI* a7tdmi, const int reg, u32 val);
 // write program counter (r15).
 void A7TDMI_SetPC(ARM7TDMI* a7tdmi, u32 val);
 
+void A7TDMI_SampleIRQ(ARM7TDMI* a7tdmi);
+void A7TDMI_SampleIRQLock(ARM7TDMI* a7tdmi);
 // add execute stage cycles, handle nonsequential code execution.
 void A7TDMI_ExecuteCycles(ARM7TDMI* a7tdmi, const u32 Execute);
 
