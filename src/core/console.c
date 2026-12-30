@@ -642,14 +642,14 @@ void IRQ9_Update(Console* sys, const timestamp now)
 void IF9_Clear(Console* sys, u32 wrdata, const timestamp now)
 {
     sys->IF9 &= ~wrdata | sys->IF9Persist;
-    Sched_AddEventIfEarlier(sys, now+DSClk33(1), Evt_UpdateIRQ9);
+    Sched_AddEventIfEarlier(sys, now+DSClk33(3), Evt_UpdateIRQ9);
 }
 
 void IF9_Set(Console* sys, const IRQIDs id, const timestamp now)
 {
     sys->IF9 |= (u32)1<<id;
     sys->IF9Persist |= ((u32)1<<id) & IRQ9_LevelSens;
-    Sched_AddEventIfEarlier(sys, now+DSClk33(1), Evt_UpdateIRQ9);
+    Sched_AddEventIfEarlier(sys, now+DSClk33(2), Evt_UpdateIRQ9);
 }
 
 void LevelIRQ9_Stop(Console* sys, const IRQIDs id)

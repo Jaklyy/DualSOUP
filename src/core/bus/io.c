@@ -409,11 +409,11 @@ void IO9_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, co
 
     case 0x00'02'08:
         MaskedWrite(sys->IME9, wrdata, mask & 1); 
-        Sched_AddEventIfEarlier(sys, now+DSClk33(1), Evt_UpdateIRQ9);
+        Sched_AddEventIfEarlier(sys, now+DSClk33(3), Evt_UpdateIRQ9);
         break;
     case 0x00'02'10:
         MaskedWrite(sys->IE9, wrdata, mask & 0x003F3F7F); 
-        Sched_AddEventIfEarlier(sys, now+DSClk33(1), Evt_UpdateIRQ9);
+        Sched_AddEventIfEarlier(sys, now+DSClk33(3), Evt_UpdateIRQ9);
         break;
     case 0x00'02'14: IF9_Clear(sys, wrdata & mask, now); break;
 
