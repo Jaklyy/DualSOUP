@@ -568,7 +568,11 @@ void Console_Reset(Console* sys, timestamp now)
 
 void Console_ResetAGB(Console* sys, timestamp now)
 {
-    now = DSClkAlignSys(now, true);
+    // TMP HACK: align to the maximum possible timer divider
+    // attempt to work around a hang (race condition?) in the mgba suite
+    //now = DSClkAlignSys(now, true);
+    now += (1<<12)-1;
+    now &= ~((1<<12)-1);
     Sched_Reset(&sys->Sched);
     Sched_Reset(&sys->SleepSched);
 
