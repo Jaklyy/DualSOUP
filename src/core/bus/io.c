@@ -408,12 +408,12 @@ void IO9_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, co
         break;
 
     case 0x00'02'08:
-        MaskedWrite(sys->IME9, wrdata, mask & 1); 
-        Sched_AddEventIfEarlier(sys, now+DSClk33(3), Evt_UpdateIRQ9);
+        MaskedWrite(sys->IME9_Delay, wrdata, mask & 1); 
+        Sched_AddEventIfEarlier(sys, now+DSClk33(1), Evt_IRQ9_Update);
         break;
     case 0x00'02'10:
-        MaskedWrite(sys->IE9, wrdata, mask & 0x003F3F7F); 
-        Sched_AddEventIfEarlier(sys, now+DSClk33(3), Evt_UpdateIRQ9);
+        MaskedWrite(sys->IE9_Delay, wrdata, mask & 0x003F3F7F); 
+        Sched_AddEventIfEarlier(sys, now+DSClk33(1), Evt_IRQ9_Update);
         break;
     case 0x00'02'14: IF9_Clear(sys, wrdata & mask, now); break;
 
@@ -721,12 +721,12 @@ void IO7_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, co
     case 0x00'02'04: MaskedWrite(sys->ExtMemCR_7.Raw, wrdata, mask & 0x7F); break;
 
     case 0x00'02'08:
-        MaskedWrite(sys->IME7, wrdata, mask & 1);
-        Sched_AddEventIfEarlier(sys, now+DSClk33(3), Evt_UpdateIRQ7);
+        MaskedWrite(sys->IME7_Delay, wrdata, mask & 1);
+        Sched_AddEventIfEarlier(sys, now+DSClk33(1), Evt_IRQ7_Update);
         break;
     case 0x00'02'10:
-        MaskedWrite(sys->IE7, wrdata, mask & 0x01DF3FFF);
-        Sched_AddEventIfEarlier(sys, now+DSClk33(3), Evt_UpdateIRQ7);
+        MaskedWrite(sys->IE7_Delay, wrdata, mask & 0x01DF3FFF);
+        Sched_AddEventIfEarlier(sys, now+DSClk33(1), Evt_IRQ7_Update);
         break;
     case 0x00'02'14: IF7_Clear(sys, wrdata & mask, now); break;
 

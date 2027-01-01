@@ -194,6 +194,14 @@ Core_Ret Sched_RunEvent(Console* sys)
     case Evt_AGBScanline:   LCDAGB_Scanline(sys, now); break;
     case Evt_AGBHBlank:     LCDAGB_HBlank(sys, now); break;
 
+    case Evt_IRQ9_Raise:    IRQ9_Raise(sys, now); break;
+    case Evt_IRQ9_Test:     IRQ9_Test(sys, now); break;
+    case Evt_IRQ9_Update:   IRQ9_Update(sys, now); break;
+
+    case Evt_IRQ7_Raise:    IRQ7_Raise(sys); break;
+    case Evt_IRQ7_Test:     IRQ7_Test(sys, now); break;
+    case Evt_IRQ7_Update:   IRQ7_Update(sys, now); break;
+
     case Evt_IRQ9_VBlank
      ... Evt_IRQ9_Time3:    IF9_Set(sys, (evt - Evt_IRQ9_VBlank + IRQ_VBlank), now); break;
     case Evt_IRQ9_DMA0
@@ -236,7 +244,6 @@ Core_Ret Sched_RunEvent(Console* sys)
     case Evt_DRQ7_AGBAudioB:    StartDMA(sys, now, DMAStart_AGBAudioB, false); break;
     case Evt_DRQ7_Video:        StartDMA(sys, now, DMAStart_Video, false); break;
 
-    case Evt_UpdateIRQ9:    IRQ9_Update(sys, now); break;
     case Evt_ARM9:          A946_Run(&sys->A946ES, now); break;
     case Evt_ARM9WBFill:    A946_WriteBufferFillRun(&sys->A946ES, now); break;
     case Evt_ARM9BIU:       A946_BIURun(&sys->A946ES, now); break;
@@ -258,7 +265,6 @@ Core_Ret Sched_RunEvent(Console* sys)
 
     case Evt_GX:            GX_RunFIFO(sys, now); break;
 
-    case Evt_UpdateIRQ7:    IRQ7_Update(sys, now); break;
     case Evt_ARM7:          A7TDMI_Run(&sys->A7TDMI, now); break;
 
     case Evt_DMA7CAP0Init

@@ -630,10 +630,9 @@ void Console_ResetAGB(Console* sys, timestamp now)
     A7TDMI_InstrRead(&sys->A7TDMI, now+DSClkSys(3, true));
 }
 
-void IRQ9_Update(Console* sys, const timestamp now)
+void IRQ9_Raise(Console* sys, const timestamp now)
 {
-    // send irq to arm9
-    sys->A946ES.ARM.InterruptRequest = (sys->IME9 && (sys->IF9 & sys->IE9));
+    sys->A946ES.ARM.InterruptRequest = sys->IRQ9_Delay;
 
     // arm946e-s wakes when interrupt is raised, regardless of cpsr bit
     if (sys->A946ES.ARM.InterruptRequest && sys->A946ES.ARM.WaitForInterrupt)
@@ -643,17 +642,36 @@ void IRQ9_Update(Console* sys, const timestamp now)
     }
 }
 
+void IRQ9_Test(Console* sys, const timestamp now)
+{
+    // test irq condition
+    sys->IRQ9_Delay = (sys->IME9 && (sys->IF9 & sys->IE9));
+
+    Sched_AddEvent(sys, now+DSClk33(1), Evt_IRQ9_Raise);
+}
+
+void IRQ9_Update(Console* sys, const timestamp now)
+{
+    sys->IF9 &= sys->IF9_AckDelay | sys->IF9Persist;
+    sys->IF9_AckDelay = ~(typeof(sys->IF9_AckDelay))0;
+
+    sys->IE9 = sys->IE9_Delay;
+    sys->IME9 = sys->IME9_Delay;
+
+    Sched_AddEvent(sys, now+DSClk33(1), Evt_IRQ9_Test);
+}
+
 void IF9_Clear(Console* sys, u32 wrdata, const timestamp now)
 {
-    sys->IF9 &= ~wrdata | sys->IF9Persist;
-    Sched_AddEventIfEarlier(sys, now+DSClk33(3), Evt_UpdateIRQ9);
+    sys->IF9_AckDelay = ~wrdata;
+    Sched_AddEvent(sys, now+DSClk33(1), Evt_IRQ9_Update);
 }
 
 void IF9_Set(Console* sys, const IRQIDs id, const timestamp now)
 {
     sys->IF9 |= (u32)1<<id;
     sys->IF9Persist |= ((u32)1<<id) & IRQ9_LevelSens;
-    Sched_AddEventIfEarlier(sys, now+DSClk33(2), Evt_UpdateIRQ9);
+    Sched_AddEvent(sys, now+DSClk33(1), Evt_IRQ9_Test);
 }
 
 void LevelIRQ9_Stop(Console* sys, const IRQIDs id)
@@ -676,7 +694,7 @@ void Console_StartSleep(Console* sys, timestamp now)
     {
         // certain events should be allowed to run during sleep/stop mode
         if (i != Evt_DebugBreak && i != Evt_PollInput // internal stuff
-         && i != Evt_UpdateIRQ9 && i != Evt_UpdateIRQ7 && !((i >= Evt_IRQ9_VBlank) && (i <= Evt_IRQ7_WiFi)) // allow irqs to raise if in progress (checkme?)
+         //&& i != Evt_UpdateIRQ9 && i != Evt_UpdateIRQ7 && !((i >= Evt_IRQ9_VBlank) && (i <= Evt_IRQ7_WiFi)) // allow irqs to raise if in progress (checkme?)
          && i != Evt_ConsolePowerOff)
         {
             sys->SleepSched.Prev[i] = sys->Sched.Prev[i];
@@ -712,10 +730,15 @@ void Console_WakeSleep(Console* sys, timestamp now)
     sys->AGBClkDisable = false;
 }
 
-void IRQ7_Update(Console* sys, const timestamp now)
+void IRQ7_Raise(Console* sys)
+{
+    sys->A7TDMI.ARM.InterruptRequest = sys->IRQ7_Delay;
+}
+
+void IRQ7_Test(Console* sys, const timestamp now)
 {
     // send irq to arm7
-    sys->A7TDMI.ARM.InterruptRequest = (sys->IME7 && (sys->IF7 & sys->IE7));
+    sys->IRQ7_Delay = (sys->IME7 && (sys->IF7 & sys->IE7));
 
     // gba/nds uses an external mechanism for power saving for the arm7tdmi
     if (sys->A7ClkDisable && Console_CheckARM7Wake(sys))
@@ -725,19 +748,31 @@ void IRQ7_Update(Console* sys, const timestamp now)
     // checkme: i dont think i actually need this?
     //if (sys->AGBClkDisable && Console_CheckARM7Wake(sys))
     //    Sched_AddEvent(sys, now, Evt_WakeSleep);
+    Sched_AddEvent(sys, now + DSClkSys(1, sys->AGB), Evt_IRQ7_Raise);
+}
+
+void IRQ7_Update(Console* sys, const timestamp now)
+{
+    sys->IF7 &= sys->IF7_AckDelay | sys->IF7Persist;
+    sys->IF7_AckDelay = ~(typeof(sys->IF7_AckDelay))0;
+
+    sys->IE7 = sys->IE7_Delay;
+    sys->IME7 = sys->IME7_Delay;
+
+    Sched_AddEvent(sys, now + DSClkSys(1, sys->AGB), Evt_IRQ7_Test);
 }
 
 void IF7_Clear(Console* sys, u32 wrdata, const timestamp now)
 {
-    sys->IF7 &= ~wrdata | sys->IF7Persist;
-    Sched_AddEventIfEarlier(sys, now+DSClkSys(3, sys->AGB), Evt_UpdateIRQ7);
+    sys->IF7_AckDelay = ~wrdata;
+    Sched_AddEvent(sys, now+DSClkSys(1, sys->AGB), Evt_IRQ7_Update);
 }
 
 void IF7_Set(Console* sys, const IRQIDs id, const timestamp now)
 {
     sys->IF7 |= (u64)1<<id;
     sys->IF7Persist |= ((u64)1<<id) & IRQ7_LevelSens;
-    Sched_AddEventIfEarlier(sys, now+DSClkSys(2, sys->AGB), Evt_UpdateIRQ7);
+    Sched_AddEvent(sys, now + DSClkSys(1, sys->AGB), Evt_IRQ7_Test);
 }
 
 void Console_WriteInputIRQ(Console* sys, const u16 newVal, const u16 mask, const timestamp now, const bool a9)

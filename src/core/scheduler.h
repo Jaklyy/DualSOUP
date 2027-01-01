@@ -22,8 +22,13 @@ ENUMPH(UpdateVMatch7) ENUMPH(UpdateVMatch9) ENUMPH(UpdateVMatchAGB) \
 ENUMPH(Scanline) ENUMPH(HBlank) \
 ENUMPH(AGBScanline) ENUMPH(AGBHBlank) \
  \
-ENUMPH(UpdateIRQ9) \
-ENUMPH(UpdateIRQ7) \
+ENUMPH(IRQ9_Raise) \
+ENUMPH(IRQ9_Test) \
+ENUMPH(IRQ9_Update) \
+ \
+ENUMPH(IRQ7_Raise) \
+ENUMPH(IRQ7_Test) \
+ENUMPH(IRQ7_Update) \
  \
 ENUMPH(IRQ9_VBlank) ENUMPH(IRQ9_HBlank) ENUMPH(IRQ9_VCount) \
 ENUMPH(IRQ9_Time0) ENUMPH(IRQ9_Time1) ENUMPH(IRQ9_Time2) ENUMPH(IRQ9_Time3) \

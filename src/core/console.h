@@ -349,7 +349,11 @@ typedef struct Console
 
     bool AGB;
     bool IME9;
+    bool IME9_Delay;
+    bool IRQ9_Delay;
     bool IME7;
+    bool IME7_Delay;
+    bool IRQ7_Delay;
     struct {
         bool A7ClkDisable : 1;
         bool AGBClkDisable : 1;
@@ -362,9 +366,15 @@ typedef struct Console
     u32 IE9;
     u32 IF9;
     u32 IF9Persist;
+    u32 IE9_Delay;
+    u32 IF9_AckDelay;
+
     u64 IE7;
     u64 IF7;
     u64 IF7Persist;
+    u64 IE7_Delay;
+    u64 IF7_AckDelay;
+
     u32 DMAFill[4];
     union {
         u16 Raw;
@@ -824,12 +834,16 @@ void Console_DebugLog(Console* sys);
 void Console_DebugDump(Console* sys);
 bool Console_TestIfPollingNeeded(Console* sys, timestamp now);
 
+void IRQ9_Raise(Console* sys, const timestamp now);
+void IRQ9_Test(Console* sys, const timestamp now);
 void IRQ9_Update(Console* sys, const timestamp now);
 void IF9_Clear(Console* sys, u32 wrdata, const timestamp now);
 void IF9_Set(Console* sys, const IRQIDs id, const timestamp now);
 void LevelIRQ9_Stop(Console* sys, const IRQIDs id);
 
 bool Console_CheckARM7Wake(Console* sys);
+void IRQ7_Raise(Console* sys);
+void IRQ7_Test(Console* sys, const timestamp now);
 void IRQ7_Update(Console* sys, const timestamp now);
 void IF7_Clear(Console* sys, u32 wrdata, const timestamp now);
 void IF7_Set(Console* sys, const IRQIDs id, const timestamp now);

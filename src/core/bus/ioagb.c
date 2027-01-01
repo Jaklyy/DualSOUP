@@ -92,9 +92,9 @@ void IOAGB_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, 
 
 
     case 0x00'02'00:
-        MaskedWrite(sys->IE7, wrdata, mask & 0x1FFF);
+        MaskedWrite(sys->IE7_Delay, wrdata, mask & 0x1FFF);
         IF7_Clear(sys, (wrdata & mask) >> 16, now);
-        //Sched_AddEvent(sys, now+DSClk16(1), Evt_UpdateIRQ7); called by IF7_Clear
+        // update called by IF7_Clear
         break;
 
     case 0x00'02'04:
@@ -105,8 +105,8 @@ void IOAGB_Write(Console* sys, const u32 addr, timestamp now, const u32 wrdata, 
         break;
 
     case 0x00'02'08:
-        MaskedWrite(sys->IME7, wrdata, mask & 1);
-        Sched_AddEvent(sys, now+DSClk16(3), Evt_UpdateIRQ7);
+        MaskedWrite(sys->IME7_Delay, wrdata, mask & 1);
+        Sched_AddEvent(sys, now+DSClk16(1), Evt_IRQ7_Update);
         break;
 
     case 0x00'03'00:
