@@ -142,9 +142,9 @@ void A9ES_RaiseUDF(ARM* cpu, const ARM_Instr instr_data, const s32 execycles)
     ARM946ES* a9es = (ARM946ES*)cpu;
 
     if (cpu->CPSR.Thumb)
-        LogPrint(LOG_ARM9 | LOG_EXCEP, "THUMB9 - UNDEF INSTR: %04X @ %08X\n", instr_data.Raw, cpu->PC);
+        LogPrint(LOG_ARM9 | LOG_EXCEP, "THUMB9 - UNDEF INSTR: %04X @ %08X\n", instr_data.Thumb, cpu->PC);
     else
-        LogPrint(LOG_ARM9 | LOG_EXCEP, "ARM9 - UNDEF INSTR: %08X @ %08X\n", instr_data.Raw, cpu->PC);
+        LogPrint(LOG_ARM9 | LOG_EXCEP, "ARM9 - UNDEF INSTR: %08X @ %08X\n", instr_data.Arm, cpu->PC);
 
     // addr of next instr
     u32 oldpc = cpu->PC - (cpu->CPSR.Thumb ? 2 : 4);
@@ -206,9 +206,9 @@ void A9ES_PrefetchAbort(ARM* cpu, const ARM_Instr instr_data)
     else
     {
         if (cpu->CPSR.Thumb)
-            LogPrint(LOG_ARM9 | LOG_EXCEP, "THUMB9 - BKPT: %04X @ %08X\n", instr_data.Raw, cpu->PC);
+            LogPrint(LOG_ARM9 | LOG_EXCEP, "THUMB9 - BKPT: %04X @ %08X\n", instr_data.Thumb, cpu->PC);
         else
-            LogPrint(LOG_ARM9 | LOG_EXCEP, "ARM9 - BKPT: %08X @ %08X\n", instr_data.Raw, cpu->PC);
+            LogPrint(LOG_ARM9 | LOG_EXCEP, "ARM9 - BKPT: %08X @ %08X\n", instr_data.Arm, cpu->PC);
     }
 
     // lr is aborted instruction + 4

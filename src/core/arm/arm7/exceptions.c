@@ -41,9 +41,9 @@ void A7TDMI_RaiseUDF(ARM* ARM, const ARM_Instr instr_data, const int cycles)
     ARM7TDMI* a7tdmi = (ARM7TDMI*)ARM;
 
     if (cpu->CPSR.Thumb)
-        LogPrint(LOG_ARM7|LOG_EXCEP, "THUMB7 - UNDEF INSTR: %04X @ %08X\n", instr_data.Raw, cpu->PC);
+        LogPrint(LOG_ARM7|LOG_EXCEP, "THUMB7 - UNDEF INSTR: %04X @ %08X\n", instr_data.Thumb, cpu->PC);
     else
-        LogPrint(LOG_ARM7|LOG_EXCEP, "ARM7 - UNDEF INSTR: %08X @ %08X\n", instr_data.Raw, cpu->PC);
+        LogPrint(LOG_ARM7|LOG_EXCEP, "ARM7 - UNDEF INSTR: %08X @ %08X\n", instr_data.Arm, cpu->PC);
 
     // addr of next instr
     u32 oldpc = cpu->PC - (cpu->CPSR.Thumb ? 2 : 4);
